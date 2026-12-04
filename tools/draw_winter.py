@@ -346,9 +346,8 @@ def kindergarten(x, y):
          f'<rect x="{x-17:.1f}" y="{y-19:.1f}" width="34" height="19" fill="#fff1c9"/>'
          + ''.join(f'<rect x="{x-17+i*34/6:.1f}" y="{y-6:.1f}" width="{34/6+.2:.2f}" height="2.6" fill="{c}"/>' for i, c in enumerate(['#e0533d', '#f29a3a', '#f2c94c', '#6cbf6a', '#4a90d9', '#9b6bcc']))
          + snowroof([(x - 20, y - 18), (x - 13, y - 28), (x + 13, y - 28), (x + 20, y - 18)], '#e0533d')
-         + ''.join(window(x - 15 + i * 6.4, y - 16, 4.6, 6) for i in (0, 1, 3, 4))
-         + f'<path d="M{x-3:.1f} {y:.1f}v-11h6v11z" fill="#4a90d9"/>'
-         f'<rect x="{x-9:.1f}" y="{y-36:.1f}" width="18" height="8" rx="2" fill="#4a90d9"/><text x="{x:.1f}" y="{y-29.8:.1f}" font-size="6.2" text-anchor="middle" fill="#fff" font-family="Fredoka,Nunito,sans-serif" font-weight="700">MŠ</text>')
+         + ''.join(window(x - 15.5 + i * 6.2, y - 16, 4.4, 6) for i in range(5))
+         + f'<rect x="{x-9:.1f}" y="{y-36:.1f}" width="18" height="8" rx="2" fill="#4a90d9"/><text x="{x:.1f}" y="{y-29.8:.1f}" font-size="6.2" text-anchor="middle" fill="#fff" font-family="Fredoka,Nunito,sans-serif" font-weight="700">MŠ</text>')
     return s
 def slide(x, y):
     return (f'<path d="M{x-6:.1f} {y:.1f}v-16M{x-2:.1f} {y:.1f}v-16M{x-6:.1f} {y-5:.1f}h4M{x-6:.1f} {y-10:.1f}h4" stroke="#4a90d9" stroke-width="1.6"/>'
@@ -379,7 +378,7 @@ def pub(x, y):
             f'<rect x="{x+20:.1f}" y="{y-21:.1f}" width="8" height="10" rx="1.5" fill="#f2b632" stroke="{INK}" stroke-width=".8"/><path d="M{x+20:.1f} {y-20:.1f}h8" stroke="#fff" stroke-width="2.4"/>'
             f'<path d="M{x+28:.1f} {y-19:.1f}q3 0 3 3t-3 3" fill="none" stroke="{INK}" stroke-width=".9"/>'
             f'<rect x="{x-14:.1f}" y="{y-54:.1f}" width="28" height="8" rx="2" fill="#2f6b3a"/><text x="{x:.1f}" y="{y-48:.1f}" font-size="5.4" text-anchor="middle" fill="#fff" font-family="Fredoka,Nunito,sans-serif" font-weight="700">HOSPODA</text>')
-LANDMARKS = [('Obchod Enapo', shop, (-52, -6)), ('Hospoda Womická', pub, (18, -20)), ('Kostel sv. Jakuba', church, (-70, 16)), ('Obecní úřad', townhall, (-160, -10)), ('Hasičská zbrojnice', firestation, (6, 14)),
+LANDMARKS = [('Obchod Enapo', shop, (-52, -6)), ('Hospoda Womická', pub, (18, -20)), ('Kostel sv. Jakuba', church, (-70, 16)), ('Obecní úřad', townhall, (-128, -10)), ('Hasičská zbrojnice', firestation, (6, 14)),
              ('Sokolovna', sokolovna, (58, -60)), ('Zastávka Omice', halt, (72, -4)), ('Občerstvení U přejezdu', kiosk, (-6, 12)),
              ]
 LK = 2.3
@@ -397,6 +396,9 @@ add(KGY + 40, scaled(KGX + 4, KGY + 40, 1.6, slide(KGX + 4, KGY + 40)))
 add(KGY + 30, scaled(KGX - 30, KGY + 30, 1.6, sandbox(KGX - 30, KGY + 30)))
 lm_pts += [(KGX, KGY), (KGX - 12, KGY + 45)]
 sx, sy = POI['Zastávka Omice']
+# footbridge: straddles the track just above the station shelter
+_fb = min(((math.hypot(x - (sx + 0), y - (sy - 100)), x, y) for r_ in rail for (ax, ay), (bx, by) in zip(r_, r_[1:]) for x, y in [(ax + (bx - ax) * t / 20, ay + (by - ay) * t / 20) for t in range(21)]))
+FBX, FBY = _fb[1], _fb[2] + 18
 # train: cars laid along the real track (seen from above), each turned to the local rail direction
 def polyline_at(p, dist):
     for (ax, ay), (bx, by) in zip(p, p[1:]):
@@ -462,6 +464,24 @@ def car_box(p1, p2, colour, loco):
     inset = [up((q[0] * .86 + cx * .14, q[1] * .86 + cy * .14), Hc + 1.5) for q in foot]
     s += f'<path d="{quad(*inset)}" fill="#fff" stroke="#e3edf6" stroke-width=".8" stroke-linejoin="round"/>'
     return s
+def footbridge(x, y):
+    """the pedestrian bridge at the station: a steel deck over the rails with a flight of stairs at each end"""
+    D, Hd, Ls = 34, 34, 30          # half-span, deck height, stair run
+    steel, dark = '#6f8798', '#4d6372'
+    s = f'<ellipse cx="{x+6:.1f}" cy="{y+2:.1f}" rx="{D+Ls+6}" ry="5" fill="{SHADOW}" opacity=".5"/>'
+    for px_ in (x - D + 3, x + D - 3):
+        s += f'<rect x="{px_-2.5:.1f}" y="{y-Hd:.1f}" width="5" height="{Hd}" fill="{dark}"/>'
+    for sgn in (-1, 1):
+        x0, x1 = x + sgn * D, x + sgn * (D + Ls)
+        s += f'<path d="M{x0:.1f} {y-Hd:.1f}L{x1:.1f} {y:.1f}L{x1:.1f} {y-5:.1f}L{x0:.1f} {y-Hd-5:.1f}z" fill="{steel}"/>'
+        st = ''.join(f'L{x0+sgn*Ls*(i+1)/7:.1f} {y-Hd-5+(Hd)*(i)/7:.1f}L{x0+sgn*Ls*(i+1)/7:.1f} {y-Hd-5+Hd*(i+1)/7:.1f}' for i in range(7))
+        s += f'<path d="M{x0:.1f} {y-Hd-5:.1f}{st}" fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"/>'
+        s += f'<path d="M{x0:.1f} {y-Hd-15:.1f}L{x1:.1f} {y-10:.1f}M{x1:.1f} {y-10:.1f}v10" stroke="{dark}" stroke-width="1.6" fill="none"/>'
+    s += f'<rect x="{x-D:.1f}" y="{y-Hd-5:.1f}" width="{2*D}" height="6" fill="{steel}"/><rect x="{x-D-1:.1f}" y="{y-Hd-7.5:.1f}" width="{2*D+2}" height="3.5" rx="1.7" fill="#fff"/>'
+    s += f'<path d="M{x-D:.1f} {y-Hd-15:.1f}h{2*D}" stroke="{dark}" stroke-width="1.6"/>'
+    s += ''.join(f'<path d="M{x-D+i*2*D/8:.1f} {y-Hd-15:.1f}v10" stroke="{dark}" stroke-width="1.1"/>' for i in range(9))
+    return s
+add(FBY + 14, footbridge(FBX, FBY))
 cand = []
 for r_ in rail:
     acc = 0
@@ -493,6 +513,7 @@ def free_spot(c, margin=30, pref=None):
     return best[1], best[2]
 KEEP_OUT = []          # (x, y, r): no house icons or trees here
 KEEP_OUT.append((POI['Sokolovna'][0] + 58, POI['Sokolovna'][1] - 80, 72))   # the wide Sokol hall
+KEEP_OUT.append((FBX, FBY - 10, 62))   # the station footbridge
 def herd(c, kinds, spread=34, pref=None, anchor=None, keep=None):
     cx_, cy_ = anchor or free_spot(c, pref=pref); out = []
     for k, (fn, args, dx, dy) in enumerate(kinds):
