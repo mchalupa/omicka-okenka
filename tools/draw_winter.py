@@ -346,7 +346,7 @@ def kindergarten(x, y):
          f'<rect x="{x-17:.1f}" y="{y-19:.1f}" width="34" height="19" fill="#fff1c9"/>'
          + ''.join(f'<rect x="{x-17+i*34/6:.1f}" y="{y-6:.1f}" width="{34/6+.2:.2f}" height="2.6" fill="{c}"/>' for i, c in enumerate(['#e0533d', '#f29a3a', '#f2c94c', '#6cbf6a', '#4a90d9', '#9b6bcc']))
          + snowroof([(x - 20, y - 18), (x - 13, y - 28), (x + 13, y - 28), (x + 20, y - 18)], '#e0533d')
-         + window(x - 13, y - 16, 6, 6) + window(x + 7, y - 16, 6, 6)
+         + ''.join(window(x - 15 + i * 6.4, y - 16, 4.6, 6) for i in (0, 1, 3, 4))
          + f'<path d="M{x-3:.1f} {y:.1f}v-11h6v11z" fill="#4a90d9"/>'
          f'<rect x="{x-9:.1f}" y="{y-36:.1f}" width="18" height="8" rx="2" fill="#4a90d9"/><text x="{x:.1f}" y="{y-29.8:.1f}" font-size="6.2" text-anchor="middle" fill="#fff" font-family="Fredoka,Nunito,sans-serif" font-weight="700">MŠ</text>')
     return s
@@ -379,8 +379,8 @@ def pub(x, y):
             f'<rect x="{x+20:.1f}" y="{y-21:.1f}" width="8" height="10" rx="1.5" fill="#f2b632" stroke="{INK}" stroke-width=".8"/><path d="M{x+20:.1f} {y-20:.1f}h8" stroke="#fff" stroke-width="2.4"/>'
             f'<path d="M{x+28:.1f} {y-19:.1f}q3 0 3 3t-3 3" fill="none" stroke="{INK}" stroke-width=".9"/>'
             f'<rect x="{x-14:.1f}" y="{y-54:.1f}" width="28" height="8" rx="2" fill="#2f6b3a"/><text x="{x:.1f}" y="{y-48:.1f}" font-size="5.4" text-anchor="middle" fill="#fff" font-family="Fredoka,Nunito,sans-serif" font-weight="700">HOSPODA</text>')
-LANDMARKS = [('Obchod Enapo', shop, (-62, -94)), ('Hospoda Womická', pub, (32, -32)), ('Kostel sv. Jakuba', church, (-70, 16)), ('Obecní úřad', townhall, (-160, -10)), ('Hasičská zbrojnice', firestation, (6, 14)),
-             ('Sokolovna', sokolovna, (58, -60)), ('Zastávka Omice', halt, (24, -4)), ('Občerstvení U přejezdu', kiosk, (-6, 12)),
+LANDMARKS = [('Obchod Enapo', shop, (-52, -6)), ('Hospoda Womická', pub, (18, -20)), ('Kostel sv. Jakuba', church, (-70, 16)), ('Obecní úřad', townhall, (-160, -10)), ('Hasičská zbrojnice', firestation, (6, 14)),
+             ('Sokolovna', sokolovna, (58, -60)), ('Zastávka Omice', halt, (72, -4)), ('Občerstvení U přejezdu', kiosk, (-6, 12)),
              ]
 LK = 2.3
 lm_pts = []
@@ -427,6 +427,41 @@ def car_side(p1, p2, colour, loco):
     for t in (.2, .8):
         wx, wy = P(t, 0); s += f'<circle cx="{wx:.1f}" cy="{wy+1:.1f}" r="4.6" fill="{INK}"/><circle cx="{wx:.1f}" cy="{wy+1:.1f}" r="1.6" fill="#9fb0c0"/>'
     return s
+def car_box(p1, p2, colour, loco):
+    """a railway car as a small 3D box standing on the track: visible sides, a snowy roof, windows and wheels"""
+    (ax, ay), (bx, by) = p1, p2
+    L = math.hypot(bx - ax, by - ay) or 1; ux, uy = (bx - ax) / L, (by - ay) / L; nx, ny = -uy, ux
+    w, Hc, lift = 10, 20, 4
+    darker = {'#d23b33': '#a52d27', '#f2c94c': '#d9a520'}[colour]
+    foot = [(ax + nx * w, ay + ny * w), (bx + nx * w, by + ny * w), (bx - nx * w, by - ny * w), (ax - nx * w, ay - ny * w)]
+    up = lambda q, h: (q[0], q[1] - lift - h)
+    def quad(*q): return 'M' + 'L'.join(f'{x:.1f} {y:.1f}' for x, y in q) + 'Z'
+    s = f'<path d="{quad(*[(x + 5, y + 3) for x, y in foot])}" fill="{SHADOW}" opacity=".5"/>'
+    cx, cy = (ax + bx) / 2, (ay + by) / 2
+    for i in range(4):
+        q1, q2 = foot[i], foot[(i + 1) % 4]
+        mx, my = (q1[0] + q2[0]) / 2 - cx, (q1[1] + q2[1]) / 2 - cy
+        if my <= 0: continue                                   # faces away from the viewer
+        long_side = i in (0, 2)
+        shade = colour if long_side else darker
+        s += f'<path d="{quad(up(q1, 0), up(q2, 0), up(q2, Hc), up(q1, Hc))}" fill="{shade}" stroke="{darker}" stroke-width=".8"/>'
+        def at(t, h): return up((q1[0] + (q2[0] - q1[0]) * t, q1[1] + (q2[1] - q1[1]) * t), h)
+        s += f'<path d="{quad(at(0, 0), at(1, 0), at(1, 3.5), at(0, 3.5))}" fill="{darker}"/>'
+        if long_side:
+            n = 3 if loco else 4
+            for k in range(n):
+                t0 = .1 + k * .8 / n + .03; t1 = t0 + .8 / n - .08
+                s += f'<path d="{quad(at(t0, 9), at(t1, 9), at(t1, 16), at(t0, 16))}" fill="{WIN_LIT}"/>'
+            for t in (.18, .82):
+                wx, wy = at(t, 0); s += f'<circle cx="{wx:.1f}" cy="{wy+1.5:.1f}" r="3.6" fill="{INK}"/>'
+        elif loco and (q1, q2) in ((foot[1], foot[2]),):
+            s += f'<path d="{quad(at(.15, 10), at(.85, 10), at(.85, 17), at(.15, 17))}" fill="#cfe7f5"/>'
+            hx, hy = at(.5, 5); s += f'<circle cx="{hx:.1f}" cy="{hy:.1f}" r="2.6" fill="#ffe9a0"/>'
+    roof = [up(q, Hc) for q in foot]
+    s += f'<path d="{quad(*roof)}" fill="{darker}"/>'
+    inset = [up((q[0] * .86 + cx * .14, q[1] * .86 + cy * .14), Hc + 1.5) for q in foot]
+    s += f'<path d="{quad(*inset)}" fill="#fff" stroke="#e3edf6" stroke-width=".8" stroke-linejoin="round"/>'
+    return s
 cand = []
 for r_ in rail:
     acc = 0
@@ -442,7 +477,7 @@ step = 60; start = s0 + 150 if s0 + 150 + 3 * step < total else max(0, s0 - 150 
 CL = step - 7
 for i, col in enumerate(['#f2c94c', '#f2c94c', '#d23b33']):
     q1, q2 = polyline_at(line_, start + i * step - CL / 2), polyline_at(line_, start + i * step + CL / 2)
-    if q1 and q2: add(max(q1[1], q2[1]) + 2, car_side(q1[:2], q2[:2], col, i == 2))
+    if q1 and q2: add(max(q1[1], q2[1]) + 12, car_box(q1[:2], q2[:2], col, i == 2))
 
 # ---------- things placed by grid cell (user's directions) ----------
 def free_spot(c, margin=30, pref=None):
@@ -687,6 +722,17 @@ for k, (sx_, sy_, A, n, barns) in sorted(cells.items(), key=lambda kv: -kv[1][2]
     if ns & BOOTHS: add(y + 4, scaled(x, y + 4, 1.3, booth(x, y + 4)))
     elif ns & APARTMENTS: add(y + 4, apartments(x, y + 4))
     else: add(y + 4, shed(x, y + 4, min(48, 28 + A ** .5 * .4)) if barns == n else house(x, y + 4, w, rnd.choice([0, 0, 1, 2])))
+
+# one white sheep just above the bottom house of C8 (no. 334)
+for k, ns in numbers.items():
+    if '334' in ns and k in icon_of:
+        x334, y334, _ = icon_of[k]
+        shx, shy = x334 - 34, y334 - 8
+        for _ in range(12):
+            if road_gap(shx, shy) > 0: break
+            shy -= 2
+        add(shy, scaled(shx, shy, 1.8, sheep(shx, shy, 1, WHITE, '#3b4a5c')))
+        sprites[:] = [t for t in sprites if not (isinstance(t[1], tuple) and math.hypot(t[1][1] - shx, t[1][2] - shy) < 60)]
 
 NUM_LABELS = []
 for k, ns in numbers.items():
