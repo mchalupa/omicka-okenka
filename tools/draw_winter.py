@@ -141,7 +141,7 @@ THIN_RES = {0}   # Nádražní, the street through grid cell E11: drawn narrower
 svc += [w for i, w in enumerate(res) if i in THIN_RES]; res = [w for i, w in enumerate(res) if i not in THIN_RES]
 THIN_MAIN = {6}  # the road looping round the sports ground (E9-F10): residential width, so the pitches fit between
 res += [w for i, w in enumerate(main) if i in THIN_MAIN]; main = [w for i, w in enumerate(main) if i not in THIN_MAIN]
-RW = {'svc': 22, 'res': 40, 'main': 52}
+RW = {'svc': 12, 'res': 26, 'main': 38}
 flat.append(lines(svc, f'stroke="{ROAD_EDGE}" stroke-width="{RW["svc"]+10}"') + lines(res, f'stroke="{ROAD_EDGE}" stroke-width="{RW["res"]+14}"') + lines(main, f'stroke="{ROAD_EDGE}" stroke-width="{RW["main"]+16}"'))
 flat.append(lines(svc + res + main, f'stroke="{SNOW_SH}" stroke-width="0"'))
 flat.append(lines(svc, f'stroke="{ROAD}" stroke-width="{RW["svc"]}"') + lines(res, f'stroke="{ROAD}" stroke-width="{RW["res"]}"') + lines(main, f'stroke="{ROAD}" stroke-width="{RW["main"]}"'))
@@ -352,14 +352,35 @@ def sandbox(x, y):
 def playground(x, y):
     return (f'<path d="M{x-11:.1f} {y:.1f}L{x-7:.1f} {y-15:.1f}L{x-3:.1f} {y:.1f}M{x+6:.1f} {y:.1f}L{x+10:.1f} {y-15:.1f}L{x+14:.1f} {y:.1f}M{x-8:.1f} {y-15:.1f}h19" stroke="#d23b33" stroke-width="2" fill="none"/>'
             f'<path d="M{x-8:.1f} {y-16.5:.1f}h19" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><path d="M{x:.1f} {y-15:.1f}v10M{x+4:.1f} {y-15:.1f}v10" stroke="{INK}" stroke-width=".8"/><rect x="{x-1:.1f}" y="{y-5:.1f}" width="6" height="1.8" fill="#2c5aa0"/>')
-LANDMARKS = [('Kostel sv. Jakuba', church, (-25, 16)), ('Obecní úřad', townhall, (-115, -10)), ('Hasičská zbrojnice', firestation, (6, 14)),
+def shop(x, y):
+    """the village grocery (samoobsluha): flat-roofed with a big shop window"""
+    return (f'<ellipse cx="{x+4:.1f}" cy="{y+1.5:.1f}" rx="24" ry="4" fill="{SHADOW}" opacity=".55"/>'
+            f'<rect x="{x-19:.1f}" y="{y-22:.1f}" width="38" height="22" fill="#f7f0e0"/>'
+            f'<rect x="{x-21:.1f}" y="{y-26:.1f}" width="42" height="5" fill="#2f8a5a"/><rect x="{x-20:.1f}" y="{y-29:.1f}" width="40" height="4" rx="2" fill="#fff"/>'
+            f'<rect x="{x-16:.1f}" y="{y-17:.1f}" width="20" height="11" fill="{WIN_LIT}"/><path d="M{x-6:.1f} {y-17:.1f}v11" stroke="#e8a83a" stroke-width="1"/>'
+            + ''.join(f'<circle cx="{x-13+i*4.5:.1f}" cy="{y-8.5:.1f}" r="1.6" fill="{c}"/>' for i, c in enumerate(['#e0533d', '#f29a3a', '#6cbf6a', '#e0533d']))
+            + f'<path d="M{x+7:.1f} {y:.1f}v-14h9v14z" fill="#9fc6e0"/><path d="M{x+11.5:.1f} {y-14:.1f}v14" stroke="#fff" stroke-width=".8"/>'
+            f'<rect x="{x-17:.1f}" y="{y-38:.1f}" width="34" height="8" rx="2" fill="#2f8a5a"/><text x="{x:.1f}" y="{y-32:.1f}" font-size="5" text-anchor="middle" fill="#fff" font-family="Fredoka,Nunito,sans-serif" font-weight="700">SAMOOBSLUHA</text>')
+def pub(x, y):
+    """the village pub (hospoda) with a beer-mug sign"""
+    return (f'<ellipse cx="{x+4:.1f}" cy="{y+1.5:.1f}" rx="24" ry="4" fill="{SHADOW}" opacity=".55"/>'
+            f'<rect x="{x-18:.1f}" y="{y-24:.1f}" width="36" height="24" fill="#f2c9a0"/>' + snowroof([(x - 21, y - 23), (x - 12, y - 36), (x + 12, y - 36), (x + 21, y - 23)], '#8c3b32')
+            + window(x - 14, y - 18, 7, 7) + window(x + 7, y - 18, 7, 7)
+            + f'<path d="M{x-4:.1f} {y:.1f}v-13a4 4 0 0 1 8 0v13z" fill="#7a4f36"/>'
+            f'<rect x="{x-14:.1f}" y="{y-9:.1f}" width="8" height="3" fill="#7a4f36"/><rect x="{x+6:.1f}" y="{y-9:.1f}" width="8" height="3" fill="#7a4f36"/>'
+            f'<path d="M{x+18:.1f} {y-22:.1f}h8M{x+24:.1f} {y-22:.1f}v3" stroke="{INK}" stroke-width="1.2"/>'
+            f'<rect x="{x+20:.1f}" y="{y-19:.1f}" width="8" height="10" rx="1.5" fill="#f2b632" stroke="{INK}" stroke-width=".8"/><path d="M{x+20:.1f} {y-18:.1f}h8" stroke="#fff" stroke-width="2.4"/>'
+            f'<path d="M{x+28:.1f} {y-17:.1f}q3 0 3 3t-3 3" fill="none" stroke="{INK}" stroke-width=".9"/>'
+            f'<rect x="{x-14:.1f}" y="{y-44:.1f}" width="28" height="8" rx="2" fill="#8c3b32"/><text x="{x:.1f}" y="{y-38:.1f}" font-size="5.4" text-anchor="middle" fill="#fff" font-family="Fredoka,Nunito,sans-serif" font-weight="700">HOSPODA</text>')
+LANDMARKS = [('Obchod Enapo', shop, (-22, 8)), ('Hospoda Womická', pub, (26, 8)), ('Kostel sv. Jakuba', church, (-25, 16)), ('Obecní úřad', townhall, (-115, -10)), ('Hasičská zbrojnice', firestation, (6, 14)),
              ('Sokolovna', sokolovna, (0, 16)), ('Zastávka Omice', halt, (24, -4)), ('Občerstvení U přejezdu', kiosk, (-6, 12)),
              ]
 LK = 2.3
 lm_pts = []
+LK_OF = {'Obchod Enapo': 1.9, 'Hospoda Womická': 1.9}
 for name, fn, (dx, dy) in LANDMARKS:
     x, y = POI[name]; x += dx; y += dy
-    add(y, scaled(x, y, LK, fn(x, y))); lm_pts.append((x, y))
+    add(y, scaled(x, y, LK_OF.get(name, LK), fn(x, y))); lm_pts.append((x, y))
 # kindergarten: building and its playground on the strip by the road (G7)
 KGX, KGY = 1712, 1668
 add(KGY, scaled(KGX, KGY, 1.9, kindergarten(KGX, KGY)))
@@ -503,17 +524,13 @@ bx_, by_ = PP(PL * .12, PW * .1)
 add(by_, scaled(bx_, by_, 1.4, '<circle cx="{0}" cy="{1}" r="3.2" fill="#fff" stroke="{2}" stroke-width="1"/><path d="M{0} {3}l1.6 1.4-.6 2h-2l-.6-2z" fill="{2}"/>'.format(round(bx_, 1), round(by_ - 3, 1), INK, round(by_ - 4.6, 1))))
 KEEP_OUT.append((PCX, PCY, PL * .64))
 
-# F10: small (tennis) court and a playground between the roads, by the real sports ground
-CCX, CCY, CL, CW = best_fit('F10', 48, 26, -7, step=2, near=(1566, 2110), turn=True)
+# F10: small (tennis) court between the roads, by the real sports ground
+CCX, CCY, CL, CW = best_fit('F10', 52, 28, -6, step=2, near=(1582, 2165), turn=True)
 CP = pitch3d(CCX, CCY, CL, CW, goals=False, grass=('#d9c2a8', '#d2b99c'), lw=2, slab=4, turn=True)
 (n1x, n1y), (n2x, n2y) = CP(0, -CW / 2 - 3), CP(0, CW / 2 + 3)
 add(n2y, f'<path d="M{n1x:.1f} {n1y-7:.1f}L{n2x:.1f} {n2y-7:.1f}" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path d="M{n1x:.1f} {n1y:.1f}V{n1y-8:.1f}L{n2x:.1f} {n2y-8:.1f}V{n2y:.1f}" fill="none" stroke="{INK}" stroke-width="1.4"/>'
     f'<path d="M{n1x:.1f} {n1y-6:.1f}L{n2x:.1f} {n2y-6:.1f}M{n1x:.1f} {n1y-3:.1f}L{n2x:.1f} {n2y-3:.1f}" stroke="{INK}" stroke-width=".6" opacity=".6"/>')
 KEEP_OUT.append((CCX, CCY, CL * .6))
-PGX, PGY = max(((-math.hypot(x - CCX, y - CCY), x, y) for x in range(int(CCX - 60), int(CCX + 61), 2) for y in range(int(CCY + CL * .25 + 44), int(CCY + 110), 2)
-                if in_cell('F10', x, y) and min(road_gap(x + dx, y) for dx in (-14, 0, 17)) > -8))[1:]
-add(PGY, scaled(PGX, PGY, 1.6, playground(PGX, PGY)))
-KEEP_OUT.append((PGX, PGY, 34))
 
 # playground just right of the cemetery, across the road
 for cx_, cy_, cr in CEM:
@@ -606,8 +623,9 @@ g9 = cell_box('G9')
 herd('G9', [(horse, BROWN_H + (1,), -.3, -.45), (horse, ('#a0663c', None, '#3b2a20', -1), .4, .45)], anchor=(g9[0] + 26, g9[3] - 40))
 # white sheep and a fallow deer at the top of G10, beside the road
 # white sheep and the fallow deer at the top of G10, above (north of) the field track that crosses the cell
-herd('G10', [(sheep, (1, WHITE, '#3b4a5c'), -1.2, -.2), (sheep, (-1, WHITE, '#3b4a5c'), -.1, -.5), (sheep, (1, WHITE, '#3b4a5c'), -.5, .5),
-             (fallow_deer, (-1,), 1.0, .6)], spread=34, anchor=(1828, 2128), keep=26)
+herd('G10', [(sheep, (1, WHITE, '#3b4a5c'), -.8, -.15), (sheep, (-1, WHITE, '#3b4a5c'), .45, -.45), (sheep, (1, WHITE, '#3b4a5c'), -.25, .55),
+             (fallow_deer, (-1,), 1.25, 1.55)], spread=34, anchor=(1828, 2128), keep=26)
+sprites[:] = [t for t in sprites if not (isinstance(t[1], tuple) and math.hypot(t[1][1] - 1840, t[1][2] - 2140) < 72)]   # no trees through the pasture
 sprites[:] = [t for t in sprites if not (isinstance(t[1], tuple) and any(math.hypot(t[1][1] - kx, t[1][2] - ky) < kr for kx, ky, kr in KEEP_OUT))]
 
 # house numbers (OSM addr:housenumber points, see addr.json) for the grid image: each goes to the icon of its building's cluster
@@ -652,6 +670,7 @@ for k, (sx_, sy_, A, n, barns) in sorted(cells.items(), key=lambda kv: -kv[1][2]
     w = max(32, min(44, 22 + A ** .5 * .45))
     x, y = off_road(x, y, w * .45)
     if any(math.hypot(x - kx, y - ky) < kr + w * .5 for kx, ky, kr in KEEP_OUT): continue   # pastures, pitch, tower
+    if (in_cell('G10', x, y) or math.hypot(x - 1828, y - 2128) < 100) and 'ev.74' not in numbers.get(k, []): continue   # the sheep pasture
     if any(math.hypot(x - px, y - py) < w * .9 for px, py in placed): continue
     placed.append((x, y)); icon_of[k] = (x, y + 4, w); ns = set(numbers.get(k, []))
     if ns & BOOTHS: add(y + 4, scaled(x, y + 4, 1.3, booth(x, y + 4)))
@@ -664,6 +683,13 @@ for k, ns in numbers.items():
     ns = sorted(set(ns), key=numkey); x, y, w = icon_of[k]
     NUM_LABELS.append((x, y + 6, ', '.join(ns[:3]) + (f' +{len(ns) - 3}' if len(ns) > 3 else '')))
 
+
+# a group of trees just right of cottage no. 74
+for k, ns in numbers.items():
+    if 'ev.74' in ns and k in icon_of:
+        x74, y74, _ = icon_of[k]
+        for dx, dy, kind in ((52, -14, 'leaf'), (80, -2, 'pine'), (66, 18, 'leaf'), (100, 12, 'leaf'), (92, -24, 'bare')):
+            TREES.append((x74 + dx, y74 + dy)); sprites.append((y74 + dy, (kind, x74 + dx, y74 + dy, rnd.uniform(46, 56))))
 
 # ---------- winter fun: skaters, snowman, snowplough, sledging ----------
 def skater(x, y, c, flip=1):
@@ -691,8 +717,9 @@ for i, (dx, dy, c, fl) in enumerate([(-38, -8, '#d23b33', 1), (6, 14, '#2c5aa0',
     add(py + dy, scaled(px + dx, py + dy, 2.0, skater(px + dx, py + dy, c, fl)))
 flat.append(f'<path d="M{px-70:.1f} {py+2:.1f}q30-26 70-6t60-8" fill="none" stroke="#fff" stroke-width="2.5" stroke-dasharray="6 6" opacity=".9"/>')
 sx2, sy2 = POI['Kostel sv. Jakuba']
-for cand in [(sx2 - 40, sy2 + 120), (sx2 - 70, sy2 + 150), (sx2 + 60, sy2 + 140)]:
-    if not on_road(*cand, 30): add(cand[1], scaled(cand[0], cand[1], 2.2, snowman(*cand))); break
+for cand in [(sx2 - 40, sy2 + 120), (sx2 - 70, sy2 + 150), (sx2 + 60, sy2 + 140), (sx2 - 150, sy2 + 90)]:
+    if not on_road(*cand, 30) and all(math.hypot(cand[0] - a, cand[1] - b) > 75 for a, b in lm_pts) \
+       and all(math.hypot(cand[0] - a, cand[1] - b) > r + 20 for a, b, r in KEEP_OUT): add(cand[1], scaled(cand[0], cand[1], 2.2, snowman(*cand))); break
 mpts = sorted([(x, y) for m in main for x, y in m if inview(x, y, -250)], key=lambda p: p[1])
 x, y = mpts[int(len(mpts) * .35)]; add(y + 6, scaled(x, y + 6, 2.1, plough(x, y + 6)))
 
