@@ -101,7 +101,7 @@ for k in ('meadow', 'grass', 'rec', 'garden', 'allot', 'orchard'):
 CEM = []      # (x, y, r) of each cemetery, drawn 1.9x its real size and nudged west, off the oversized road
 for f in L.get('cem', []):
     a = pairs(f); ccx, ccy = sum(q[0] for q in a) / len(a), sum(q[1] for q in a) / len(a)
-    a = [(ccx - 38 + (x - ccx) * 1.9, ccy + (y - ccy) * 1.9) for x, y in a]; CEM.append((ccx - 38, ccy, 52))
+    a = [(ccx - 16 + (x - ccx) * 1.35, ccy + (y - ccy) * 1.35) for x, y in a]; CEM.append((ccx - 16, ccy, 36))
     flat.append(f'<path d="{d_of(chaikin(a, 1, True), True)}" fill="{SNOW2}" stroke="#c9d6e2" stroke-width="6"/>')
     for x, y in scatter(a, 22, 3):
         add(y, scaled(x, y, 1.5, f'<path d="M{x:.1f} {y-13:.1f}v13M{x-5:.1f} {y-9:.1f}h10" stroke="#8a97a6" stroke-width="3"/><path d="M{x-2:.1f} {y-14:.1f}h4" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>'))
@@ -372,8 +372,8 @@ def pub(x, y):
             f'<rect x="{x+20:.1f}" y="{y-19:.1f}" width="8" height="10" rx="1.5" fill="#f2b632" stroke="{INK}" stroke-width=".8"/><path d="M{x+20:.1f} {y-18:.1f}h8" stroke="#fff" stroke-width="2.4"/>'
             f'<path d="M{x+28:.1f} {y-17:.1f}q3 0 3 3t-3 3" fill="none" stroke="{INK}" stroke-width=".9"/>'
             f'<rect x="{x-14:.1f}" y="{y-44:.1f}" width="28" height="8" rx="2" fill="#8c3b32"/><text x="{x:.1f}" y="{y-38:.1f}" font-size="5.4" text-anchor="middle" fill="#fff" font-family="Fredoka,Nunito,sans-serif" font-weight="700">HOSPODA</text>')
-LANDMARKS = [('Obchod Enapo', shop, (-22, 8)), ('Hospoda Womická', pub, (26, 8)), ('Kostel sv. Jakuba', church, (-25, 16)), ('Obecní úřad', townhall, (-115, -10)), ('Hasičská zbrojnice', firestation, (6, 14)),
-             ('Sokolovna', sokolovna, (0, 16)), ('Zastávka Omice', halt, (24, -4)), ('Občerstvení U přejezdu', kiosk, (-6, 12)),
+LANDMARKS = [('Obchod Enapo', shop, (-62, 8)), ('Hospoda Womická', pub, (-14, 8)), ('Kostel sv. Jakuba', church, (-25, 16)), ('Obecní úřad', townhall, (-115, -10)), ('Hasičská zbrojnice', firestation, (6, 14)),
+             ('Sokolovna', sokolovna, (58, -60)), ('Zastávka Omice', halt, (24, -4)), ('Občerstvení U přejezdu', kiosk, (-6, 12)),
              ]
 LK = 2.3
 lm_pts = []
@@ -450,6 +450,7 @@ def free_spot(c, margin=30, pref=None):
             if best is None or d > best[0]: best = (d, x, y)
     return best[1], best[2]
 KEEP_OUT = []          # (x, y, r): no house icons or trees here
+KEEP_OUT.append((POI['Sokolovna'][0] + 58, POI['Sokolovna'][1] - 80, 72))   # the wide Sokol hall
 def herd(c, kinds, spread=34, pref=None, anchor=None, keep=None):
     cx_, cy_ = anchor or free_spot(c, pref=pref); out = []
     for k, (fn, args, dx, dy) in enumerate(kinds):
@@ -532,9 +533,9 @@ add(n2y, f'<path d="M{n1x:.1f} {n1y-7:.1f}L{n2x:.1f} {n2y-7:.1f}" stroke="#fff" 
     f'<path d="M{n1x:.1f} {n1y-6:.1f}L{n2x:.1f} {n2y-6:.1f}M{n1x:.1f} {n1y-3:.1f}L{n2x:.1f} {n2y-3:.1f}" stroke="{INK}" stroke-width=".6" opacity=".6"/>')
 KEEP_OUT.append((CCX, CCY, CL * .6))
 
-# playground just right of the cemetery, across the road
+# playground just left of the cemetery
 for cx_, cy_, cr in CEM:
-    PX2, PY2 = max(((-math.hypot(x - cx_ - 100, y - cy_), x, y) for x in range(int(cx_ + 40), int(cx_ + 200), 3) for y in range(int(cy_ - 40), int(cy_ + 41), 3)
+    PX2, PY2 = max(((-math.hypot(x - cx_ + 72, y - cy_ - 10), x, y) for x in range(int(cx_ - 160), int(cx_ - 50), 3) for y in range(int(cy_ - 40), int(cy_ + 41), 3)
                     if min(road_gap(x + dx, y) for dx in (-16, 0, 18)) > 6))[1:]
     add(PY2, scaled(PX2, PY2, 1.9, playground(PX2, PY2))); KEEP_OUT.append((PX2, PY2, 30)); KEEP_OUT.append((cx_, cy_, cr))
 
@@ -620,7 +621,7 @@ i8x0, i8y0, i8x1, i8y1 = cell_box('I8')
 herd('I8', [(horse, BROWN_H + (1,), 0, -.55), (horse, ('#f4f6f8', None, '#c9b9a6', 1), .35, .6)], anchor=(i8x0 + 36, (i8y0 + i8y1) / 2 + 10))
 # G9: brown horses on the left of the cell
 g9 = cell_box('G9')
-herd('G9', [(horse, BROWN_H + (1,), -.3, -.45), (horse, ('#a0663c', None, '#3b2a20', -1), .4, .45)], anchor=(g9[0] + 26, g9[3] - 40))
+herd('G9', [(horse, BROWN_H + (1,), -.3, -.45), (horse, ('#a0663c', None, '#3b2a20', -1), .4, .45)], anchor=(g9[0] + 2, g9[3] - 22))
 # white sheep and a fallow deer at the top of G10, beside the road
 # white sheep and the fallow deer at the top of G10, above (north of) the field track that crosses the cell
 herd('G10', [(sheep, (1, WHITE, '#3b4a5c'), -.8, -.15), (sheep, (-1, WHITE, '#3b4a5c'), .45, -.45), (sheep, (1, WHITE, '#3b4a5c'), -.25, .55),
