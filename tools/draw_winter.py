@@ -164,6 +164,15 @@ def pine(x, y, h):
         s += f'<path d="M{x:.1f} {yt:.1f}L{x+hw*.55:.1f} {yt+(yb-yt)*.55:.1f}q{-hw*.25:.1f} {-3:.1f} {-hw*.45:.1f} 1q{-hw*.3:.1f} {-4:.1f} {-hw*.65:.1f} 0L{x-hw*.55:.1f} {yt+(yb-yt)*.55:.1f}z" fill="#fff"/>' if i == 0 else \
              f'<path d="M{x-hw:.1f} {yb:.1f}q{hw*.5:.1f} {-5:.1f} {hw:.1f} -1q{hw*.5:.1f} {-4:.1f} {hw:.1f} 1" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/>'
     return s
+def leaf(x, y, h):
+    """Leafless broadleaf tree in winter, drawn as a full frosted crown so woods still read as woods."""
+    c = rnd.choice(['#c4a891', '#b99c86', '#cdb5a0', '#b59584']); rx, ry, cy = h * .33, h * .34, y - h * .64
+    br = '#8f6e58'
+    return (f'<ellipse cx="{x+rx*.45:.1f}" cy="{y+1:.1f}" rx="{rx*1.1:.1f}" ry="{h*.06:.1f}" fill="{SHADOW}" opacity=".5"/>'
+            f'<rect x="{x-1.8:.1f}" y="{y-h*.42:.1f}" width="3.6" height="{h*.42:.1f}" fill="{TRUNK}"/>'
+            f'<ellipse cx="{x:.1f}" cy="{cy:.1f}" rx="{rx:.1f}" ry="{ry:.1f}" fill="{c}"/>'
+            f'<path d="M{x:.1f} {y-h*.38:.1f}V{cy-ry*.5:.1f}M{x:.1f} {cy+ry*.2:.1f}L{x-rx*.55:.1f} {cy-ry*.35:.1f}M{x:.1f} {cy:.1f}L{x+rx*.55:.1f} {cy-ry*.45:.1f}M{x-rx*.25:.1f} {cy-ry*.05:.1f}l{-rx*.25:.1f} {ry*.12:.1f}M{x+rx*.28:.1f} {cy-ry*.15:.1f}l{rx*.25:.1f} {ry*.1:.1f}" stroke="{br}" stroke-width="{max(1.6, h*.035):.1f}" stroke-linecap="round" fill="none"/>'
+            f'<path d="M{x-rx*.92:.1f} {cy-ry*.18:.1f}A{rx:.1f} {ry:.1f} 0 0 1 {x+rx*.92:.1f} {cy-ry*.18:.1f}q{-rx*.3:.1f} {ry*.2:.1f} {-rx*.6:.1f} {ry*.02:.1f}q{-rx*.32:.1f} {ry*.22:.1f} {-rx*.62:.1f} {-ry*.02:.1f}q{-rx*.3:.1f} {ry*.2:.1f} {-rx*.62:.1f} 0z" fill="#fff"/>')
 def bare(x, y, h):
     s = f'<ellipse cx="{x+4:.1f}" cy="{y+1:.1f}" rx="{h*.25:.1f}" ry="{h*.05:.1f}" fill="{SHADOW}" opacity=".45"/>'
     s += f'<path d="M{x:.1f} {y:.1f}V{y-h*.55:.1f}M{x:.1f} {y-h*.35:.1f}L{x-h*.22:.1f} {y-h*.72:.1f}M{x:.1f} {y-h*.45:.1f}L{x+h*.2:.1f} {y-h*.82:.1f}M{x:.1f} {y-h*.55:.1f}L{x-h*.04:.1f} {y-h*.95:.1f}M{x-h*.12:.1f} {y-h*.55:.1f}l{-h*.14:.1f} {-h*.06:.1f}M{x+h*.11:.1f} {y-h*.63:.1f}l{h*.14:.1f} {-h*.04:.1f}" stroke="{TRUNK}" stroke-width="{max(2.2, h*.06):.1f}" stroke-linecap="round" fill="none"/>'
@@ -179,14 +188,14 @@ for f in L.get('forest', []) + L.get('scrub', []):
     while len(pts) < want and tries < 4000:   # narrow woods: rejection-sample a few spots inside
         tries += 1; x, y = rnd.uniform(min(xs), max(xs)), rnd.uniform(min(ys), max(ys))
         if pip(x, y, p) and inview(x, y) and all(math.hypot(x - a, y - b) > 34 for a, b in pts): pts.append((x, y))
-    for x, y in pts: tree(x, y, rnd.uniform(48, 62), 'pine')
+    for x, y in pts: tree(x, y, rnd.uniform(48, 62), 'pine' if rnd.random() < .15 else 'leaf')
 for s in streams:
     for x, y, a in along(s, 95):
         if rnd.random() < .7:
             side = rnd.choice((-1, 1)); tree(x - math.sin(a) * 32 * side, y + math.cos(a) * 32 * side, rnd.uniform(38, 48), 'bare')
 for f in L.get('garden', []) + L.get('orchard', []):
     for x, y in scatter(pairs(f), 70, 14):
-        if rnd.random() < .5: tree(x, y, rnd.uniform(36, 46), rnd.choice(('bare', 'bare', 'pine')))
+        if rnd.random() < .5: tree(x, y, rnd.uniform(36, 46), rnd.choice(('bare', 'leaf', 'leaf', 'bare', 'leaf', 'bare', 'leaf', 'bare', 'leaf', 'pine')))
 for a in H.get('track', []):
     for x, y, ang in along(chaikin(pairs(a), 2), 140):
         if rnd.random() < .4: tree(x - math.sin(ang) * 18, y + math.cos(ang) * 18, rnd.uniform(36, 46), 'bare')
@@ -197,7 +206,7 @@ for _ in range(40):
     if any(math.hypot(cx_ - b[1], cy_ - b[2]) < 180 for b in D['b']) or on_road(cx_, cy_, 60): continue
     if any(math.hypot(cx_ - a, cy_ - b) < 150 for a, b in TREES): continue
     for _ in range(rnd.randint(2, 4)):
-        tree(cx_ + rnd.uniform(-45, 45), cy_ + rnd.uniform(-25, 25), rnd.uniform(44, 58), 'pine' if rnd.random() < .6 else 'bare')
+        tree(cx_ + rnd.uniform(-45, 45), cy_ + rnd.uniform(-25, 25), rnd.uniform(44, 58), 'pine' if rnd.random() < .15 else rnd.choice(('leaf', 'leaf', 'bare')))
 
 # ---------- houses with snowy roofs ----------
 def snowroof(pts, eave):
@@ -377,24 +386,14 @@ for cand in [(sx2 - 40, sy2 + 120), (sx2 - 70, sy2 + 150), (sx2 + 60, sy2 + 140)
 mpts = sorted([(x, y) for m in main for x, y in m if inview(x, y, -250)], key=lambda p: p[1])
 x, y = mpts[int(len(mpts) * .35)]; add(y + 6, scaled(x, y + 6, 2.1, plough(x, y + 6)))
 
-# sledging on an open field: farmland spot far from woods, roads and houses
-spots = [(x, y) for f in L.get('farm', []) for x, y in scatter(pairs(f), 40, 6)
-         if Y0 + 420 < y < Y0 + VH - 300 and X0 + 150 < x < X0 + VW - 330 and not on_road(x, y, 90)
-         and all(math.hypot(x - a, y - b) > 130 for a, b in TREES) and all(math.hypot(x - b[1], y - b[2]) > 170 for b in D['b'])]
-if spots:
-    sx3, sy3 = min(spots, key=lambda q: math.hypot(q[0] - 2050, q[1] - 1750))
-    flat.append(f'<path d="M{sx3-90:.0f} {sy3-40:.0f}q120 30 260 90" fill="none" stroke="#c9d9e8" stroke-width="5" stroke-dasharray="2 10" stroke-linecap="round"/>'
-                f'<path d="M{sx3-80:.0f} {sy3-30:.0f}q120 30 250 90" fill="none" stroke="#c9d9e8" stroke-width="5" stroke-dasharray="2 10" stroke-linecap="round"/>')
-    add(sy3 - 2, scaled(sx3, sy3 - 2, 2.2, sledder(sx3, sy3 - 2, '#d23b33')))
-    add(sy3 + 40, scaled(sx3 + 110, sy3 + 40, 2.2, sledder(sx3 + 110, sy3 + 40, '#2f8f6a')))
-    print('sledging at', round(sx3), round(sy3))
+# sledders: removed for now, to be placed where the user says (sledder() is kept above)
 
 # ---------- render sprites ----------
 out_sprites = []
 for y, s in sorted(sprites, key=lambda t: t[0]):
     if isinstance(s, tuple):
         kind, x, yy, h = s
-        out_sprites.append(pine(x, yy, h) if kind == 'pine' else bare(x, yy, h))
+        out_sprites.append({'pine': pine, 'leaf': leaf}.get(kind, bare)(x, yy, h))
     else: out_sprites.append(s)
 
 # ---------- snowy hills band, sky, snowfall ----------
@@ -415,14 +414,14 @@ def hill_band():
     s = f'<clipPath id="hb"><path d="{wave}V{top-60}H{X0-80}z"/></clipPath><g clip-path="url(#hb)">'
     s += f'<rect x="{X0-80}" y="{top-60}" width="{VW+160}" height="420" fill="{SKY}"/>'
     s += hills(top + 125, 95, 4, '#dfeaf4', 3, edge + 60) + hills(top + 180, 80, 6, '#edf3f9', 5, edge + 60) + hills(top + 232, 50, 9, '#ffffff', 8, edge + 60)
-    # the wooded hills north of the village: three rows of snowy pines, back to front
+    # the wooded hills north of the village: three rows of trees, mostly broadleaf, back to front
     r = random.Random(4); rows = []
     for y0, y1, h0, h1, gap in ((top + 118, top + 150, 30, 40, 30), (top + 165, top + 205, 42, 54, 34), (top + 212, top + 262, 52, 66, 40)):
         x = X0 - 40 + r.uniform(0, gap)
         while x < X0 + VW + 40:
             if r.random() < .88: rows.append((r.uniform(y0, y1), x + r.uniform(-8, 8), r.uniform(h0, h1)))
             x += gap * r.uniform(.7, 1.2)
-    for y, x, h in sorted(rows): s += pine(x, y, h)
+    for y, x, h in sorted(rows): s += pine(x, y, h) if r.random() < .15 else leaf(x, y, h * .95)
     s += '</g>' + f'<path d="{wave}" fill="none" stroke="#fff" stroke-width="8"/>'
     return s
 def cloud(x, y, s):
@@ -460,6 +459,22 @@ svg = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="{X0} {Y0} {VW} {VH}" 
 <rect x="{X0}" y="{Y0}" width="{VW}" height="{VH}" filter="url(#grain)" opacity=".14"/>
 </g>
 </svg>'''
+# ---------- guide grid (separate file): columns A-J, rows 1-14, labels like C7 in each cell ----------
+GC, GR = 10, 14
+cw, ch = VW / GC, VH / GR
+g = '<g id="grid">'
+g += ''.join(f'<path d="M{X0+i*cw:.1f} {Y0}V{Y0+VH}" stroke="#1d3347" stroke-width="2.5" opacity=".55"/>' for i in range(1, GC))
+g += ''.join(f'<path d="M{X0} {Y0+j*ch:.1f}H{X0+VW}" stroke="#1d3347" stroke-width="2.5" opacity=".55"/>' for j in range(1, GR))
+for i in range(GC):
+    for j in range(GR):
+        lab = f'{"ABCDEFGHIJ"[i]}{j+1}'; x, y = X0 + i * cw + 6, Y0 + j * ch + 6
+        g += (f'<rect x="{x:.1f}" y="{y:.1f}" width="{14+len(lab)*12}" height="26" rx="6" fill="#1d3347" opacity=".78"/>'
+              f'<text x="{x+7+len(lab)*6:.1f}" y="{y+19:.1f}" text-anchor="middle" font-size="18" fill="#fff" font-family="Nunito,Arial,sans-serif" font-weight="800">{lab}</text>')
+g += '</g>'
+grid_svg = svg.replace('</g>\n</svg>', g + '</g>\n</svg>')
+assert grid_svg != svg
 (ROOT / 'art').mkdir(exist_ok=True)
 (ROOT / 'art' / 'omice-map-winter.svg').write_text(svg)
+(ROOT / 'art' / 'omice-map-winter-grid.svg').write_text(grid_svg)
+print('grid cell', round(cw), 'x', round(ch), 'm; cell A1 starts at', X0, Y0)
 print('sprites', len(sprites), 'houses', len(placed), 'bytes', len(svg))
