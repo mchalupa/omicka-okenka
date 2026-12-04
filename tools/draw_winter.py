@@ -98,10 +98,13 @@ for i, f in enumerate(L.get('farm', [])):
 for k in ('meadow', 'grass', 'rec', 'garden', 'allot', 'orchard'):
     for f in L.get(k, []):
         flat.append(f'<path d="{d_of(chaikin(simplify(pairs(f), 5), 3, True), True)}" fill="{SNOW2}"/>')
+CEM = []      # (x, y, r) of each cemetery, drawn 1.9x its real size and nudged west, off the oversized road
 for f in L.get('cem', []):
-    flat.append(f'<path d="{d_of(chaikin(pairs(f), 1, True), True)}" fill="{SNOW2}" stroke="#c9d6e2" stroke-width="5"/>')
-    for x, y in scatter(pairs(f), 20, 2):
-        add(y, f'<path d="M{x:.1f} {y-13:.1f}v13M{x-5:.1f} {y-9:.1f}h10" stroke="#8a97a6" stroke-width="3"/><path d="M{x-2:.1f} {y-14:.1f}h4" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>')
+    a = pairs(f); ccx, ccy = sum(q[0] for q in a) / len(a), sum(q[1] for q in a) / len(a)
+    a = [(ccx - 38 + (x - ccx) * 1.9, ccy + (y - ccy) * 1.9) for x, y in a]; CEM.append((ccx - 38, ccy, 52))
+    flat.append(f'<path d="{d_of(chaikin(a, 1, True), True)}" fill="{SNOW2}" stroke="#c9d6e2" stroke-width="6"/>')
+    for x, y in scatter(a, 22, 3):
+        add(y, scaled(x, y, 1.5, f'<path d="M{x:.1f} {y-13:.1f}v13M{x-5:.1f} {y-9:.1f}h10" stroke="#8a97a6" stroke-width="3"/><path d="M{x-2:.1f} {y-14:.1f}h4" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>'))
 for f in L.get('quarry', []):
     p = chaikin(simplify(pairs(f), 6), 3, True)
     flat.append(f'<path d="{d_of(p, True)}" fill="#e6e0d6"/>')
@@ -208,6 +211,34 @@ for a in H.get('track', []):
     for x, y, ang in along(chaikin(pairs(a), 2), 140):
         if rnd.random() < .4: tree(x - math.sin(ang) * 18, y + math.cos(ang) * 18, rnd.uniform(36, 46), 'bare')
 
+# real woods (OSM forest/wood incl. multipolygons, woods.json): planted densely on the left side and above the quarry
+WOODS = [pairs(w) for w in json.loads((ROOT / 'woods.json').read_text())]
+def in_wood(x, y):
+    c = False
+    for w in WOODS:
+        for (ax, ay), (bx, by) in zip(w, w[1:]):
+            if (ay > y) != (by > y) and x < ax + (y - ay) * (bx - ax) / (by - ay): c = not c
+    return c
+def seg_dist(x, y, lines_):
+    best = 1e9
+    for p in lines_:
+        for (ax, ay), (bx, by) in zip(p, p[1:]):
+            dx, dy = bx - ax, by - ay; l2 = dx * dx + dy * dy or 1e-9
+            t = max(0, min(1, ((x - ax) * dx + (y - ay) * dy) / l2)); best = min(best, math.hypot(x - ax - dx * t, y - ay - dy * t))
+    return best
+BCENT = [(sum(q[0] for q in pairs(b[1:])) / (len(b) // 2), sum(q[1] for q in pairs(b[1:])) / (len(b) // 2)) for b in D['b']]
+QUARRY = [chaikin(simplify(pairs(f), 6), 3, True) for f in L.get('quarry', [])]
+def wood_zone(x, y):
+    return (x < 1460 and y > Y0 + 330) or (1440 < x < 2300 and y > 2300 and not (x > 1800 and y > 2760))
+for gy in range(int(Y0 + 300), int(Y0 + VH), 56):
+    for gx in range(int(X0), int(X0 + VW), 60):
+        x, y = gx + rnd.uniform(-17, 17) + (28 if (gy // 56) % 2 else 0), gy + rnd.uniform(-14, 14)
+        if not wood_zone(x, y) or not in_wood(x, y) or on_road(x, y, 14): continue
+        if any(pip(x, y, q) for q in QUARRY + ponds) or seg_dist(x, y, rail) < 30 or seg_dist(x, y, streams) < 18: continue
+        if min(math.hypot(x - a, y - b) for a, b in BCENT) < 46: continue
+        if any(math.hypot(x - a, y - b) < 26 for a, b in TREES): continue
+        tree(x, y, rnd.uniform(44, 60), 'pine' if rnd.random() < .15 else ('bare' if rnd.random() < .12 else 'leaf'))
+
 # little groves out in the open snow
 for _ in range(40):
     cx_, cy_ = rnd.uniform(X0 + 80, X0 + VW - 80), rnd.uniform(Y0 + 360, Y0 + VH - 120)
@@ -303,17 +334,40 @@ def train(x, y):
 def kiosk(x, y):
     return (f'<rect x="{x-10:.1f}" y="{y-13:.1f}" width="20" height="13" fill="#f6d7a7"/>' + snowroof([(x - 13, y - 12), (x - 9, y - 19), (x + 9, y - 19), (x + 13, y - 12)], '#d23b33')
             + window(x - 6, y - 10, 12, 5) + f'<path d="M{x+17:.1f} {y:.1f}v-9" stroke="{INK}" stroke-width="1.2"/><circle cx="{x+17:.1f}" cy="{y-11:.1f}" r="3" fill="#d23b33"/><text x="{x+17:.1f}" y="{y-9.6:.1f}" font-size="4" text-anchor="middle" fill="#fff" font-weight="700" font-family="Nunito,sans-serif">☕</text>')
+def kindergarten(x, y):
+    """the nursery school (MŠ): low cheerful building with a rainbow stripe and a sign"""
+    s = (f'<ellipse cx="{x+4:.1f}" cy="{y+1.5:.1f}" rx="22" ry="3.5" fill="{SHADOW}" opacity=".55"/>'
+         f'<rect x="{x-17:.1f}" y="{y-19:.1f}" width="34" height="19" fill="#fff1c9"/>'
+         + ''.join(f'<rect x="{x-17+i*34/6:.1f}" y="{y-6:.1f}" width="{34/6+.2:.2f}" height="2.6" fill="{c}"/>' for i, c in enumerate(['#e0533d', '#f29a3a', '#f2c94c', '#6cbf6a', '#4a90d9', '#9b6bcc']))
+         + snowroof([(x - 20, y - 18), (x - 13, y - 28), (x + 13, y - 28), (x + 20, y - 18)], '#e0533d')
+         + window(x - 13, y - 16, 6, 6) + window(x + 7, y - 16, 6, 6)
+         + f'<path d="M{x-3:.1f} {y:.1f}v-11h6v11z" fill="#4a90d9"/>'
+         f'<rect x="{x-9:.1f}" y="{y-36:.1f}" width="18" height="8" rx="2" fill="#4a90d9"/><text x="{x:.1f}" y="{y-29.8:.1f}" font-size="6.2" text-anchor="middle" fill="#fff" font-family="Fredoka,Nunito,sans-serif" font-weight="700">MŠ</text>')
+    return s
+def slide(x, y):
+    return (f'<path d="M{x-6:.1f} {y:.1f}v-16M{x-2:.1f} {y:.1f}v-16M{x-6:.1f} {y-5:.1f}h4M{x-6:.1f} {y-10:.1f}h4" stroke="#4a90d9" stroke-width="1.6"/>'
+            f'<path d="M{x-2:.1f} {y-16:.1f}q6 2 9 10t6 6" fill="none" stroke="#f2c94c" stroke-width="3" stroke-linecap="round"/><rect x="{x-7:.1f}" y="{y-18:.1f}" width="6" height="2.5" rx="1" fill="#fff"/>')
+def sandbox(x, y):
+    return (f'<path d="M{x-9:.1f} {y:.1f}l3-5h12l3 5z" fill="#d9b98c" stroke="#a8673a" stroke-width="1.2"/><path d="M{x-6:.1f} {y-4:.1f}q6-3 12 0" fill="#fff"/>')
 def playground(x, y):
     return (f'<path d="M{x-11:.1f} {y:.1f}L{x-7:.1f} {y-15:.1f}L{x-3:.1f} {y:.1f}M{x+6:.1f} {y:.1f}L{x+10:.1f} {y-15:.1f}L{x+14:.1f} {y:.1f}M{x-8:.1f} {y-15:.1f}h19" stroke="#d23b33" stroke-width="2" fill="none"/>'
             f'<path d="M{x-8:.1f} {y-16.5:.1f}h19" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><path d="M{x:.1f} {y-15:.1f}v10M{x+4:.1f} {y-15:.1f}v10" stroke="{INK}" stroke-width=".8"/><rect x="{x-1:.1f}" y="{y-5:.1f}" width="6" height="1.8" fill="#2c5aa0"/>')
-LANDMARKS = [('Kostel sv. Jakuba', church, (0, 16)), ('Obecní úřad', townhall, (-95, -10)), ('Hasičská zbrojnice', firestation, (6, 14)),
+LANDMARKS = [('Kostel sv. Jakuba', church, (-25, 16)), ('Obecní úřad', townhall, (-115, -10)), ('Hasičská zbrojnice', firestation, (6, 14)),
              ('Sokolovna', sokolovna, (0, 16)), ('Zastávka Omice', halt, (24, -4)), ('Občerstvení U přejezdu', kiosk, (-6, 12)),
-             ('Dětské hřiště', playground, (92, 46))]
+             ]
 LK = 2.3
 lm_pts = []
 for name, fn, (dx, dy) in LANDMARKS:
     x, y = POI[name]; x += dx; y += dy
     add(y, scaled(x, y, LK, fn(x, y))); lm_pts.append((x, y))
+# kindergarten: building and its playground on the strip by the road (G7)
+KGX, KGY = 1712, 1668
+add(KGY, scaled(KGX, KGY, 1.9, kindergarten(KGX, KGY)))
+flat.append(f'<path d="M{KGX-48} {KGY+12}h70l-6 50h-62z" fill="{SNOW2}" stroke="#e0b8a0" stroke-width="2.5" stroke-dasharray="4 3"/>')
+add(KGY + 52, scaled(KGX - 24, KGY + 52, 1.6, playground(KGX - 24, KGY + 52)))
+add(KGY + 40, scaled(KGX + 4, KGY + 40, 1.6, slide(KGX + 4, KGY + 40)))
+add(KGY + 30, scaled(KGX - 30, KGY + 30, 1.6, sandbox(KGX - 30, KGY + 30)))
+lm_pts += [(KGX, KGY), (KGX - 12, KGY + 45)]
 sx, sy = POI['Zastávka Omice']
 # train: cars laid along the real track (seen from above), each turned to the local rail direction
 def polyline_at(p, dist):
@@ -375,12 +429,12 @@ def free_spot(c, margin=30, pref=None):
             if best is None or d > best[0]: best = (d, x, y)
     return best[1], best[2]
 KEEP_OUT = []          # (x, y, r): no house icons or trees here
-def herd(c, kinds, spread=34, pref=None, anchor=None):
+def herd(c, kinds, spread=34, pref=None, anchor=None, keep=None):
     cx_, cy_ = anchor or free_spot(c, pref=pref); out = []
     for k, (fn, args, dx, dy) in enumerate(kinds):
         x, y = cx_ + dx * spread, cy_ + dy * spread
         add(y, scaled(x, y, 2.3, fn(x, y, *args))); out.append((x, y))
-    KEEP_OUT.append((cx_, cy_, spread * 2.2))
+    KEEP_OUT.append((cx_, cy_, keep or spread * 2.2))
     return out
 
 def road_gap(x, y):
@@ -391,30 +445,31 @@ def road_gap(x, y):
         t = max(0, min(1, ((x - ax) * dx + (y - ay) * dy) / l2))
         best = min(best, math.hypot(x - ax - dx * t, y - ay - dy * t) - hw)
     return best
-def oblique(cx, cy, L, W, skew=.2, k=.5):
-    """pitch coordinates (u along, v across) -> map, seen from the south at an angle"""
+def oblique(cx, cy, L, W, skew=.2, k=.5, turn=False):
+    """pitch coordinates (u along, v across) -> map, seen from the south at an angle; turn: long side going away from us"""
+    if turn: return lambda u, v: (cx + v + u * skew, cy + u * k)
     return lambda u, v: (cx + u + v * skew, cy + v * k)
 def fits(P, L, W, gap):
     return all(road_gap(*P(u * L / 2, v * W / 2)) > gap for u in (-1, -.5, 0, .5, 1) for v in (-1, 0, 1))
-def best_fit(c, L0, W0, gap, step=6, near=None):
+def best_fit(c, L0, W0, gap, step=6, near=None, turn=False, ymax=None):
     """largest pitch (keeping the L:W ratio) that fits in grid cell c between the roads"""
     x0, y0, x1, y1 = cell_box(c)
     for sc in [1 - i * .05 for i in range(14)]:
         L, W = L0 * sc, W0 * sc; cands = []
         for cx in range(int(x0 - 40), int(x1 + 40), step):
             for cy in range(int(y0), int(y1), step):
-                P = oblique(cx, cy, L, W)
-                if in_cell(c, cx, cy) and fits(P, L, W, gap): cands.append((road_gap(cx, cy), cx, cy))
+                P = oblique(cx, cy, L, W, turn=turn)
+                if in_cell(c, cx, cy) and (ymax is None or cy <= ymax) and fits(P, L, W, gap): cands.append((road_gap(cx, cy), cx, cy))
         if cands:
             if near: cands = [(-math.hypot(cx - near[0], cy - near[1]), cx, cy) for _, cx, cy in cands]
             _, cx, cy = max(cands); return cx, cy, L, W
     raise SystemExit('nothing fits in ' + c)
-def pitch3d(cx, cy, L, W, goals=True, grass=('#cfe3c8', '#c3dbbb'), lw=3, slab=6):
+def pitch3d(cx, cy, L, W, goals=True, grass=('#cfe3c8', '#c3dbbb'), lw=3, slab=6, turn=False):
     """a snow-dusted pitch seen from the side: slab edge, mown stripes, lines, upright goals"""
-    P = oblique(cx, cy, L, W); q = lambda pts: 'M' + 'L'.join('%.1f %.1f' % P(u, v) for u, v in pts) + 'Z'
+    P = oblique(cx, cy, L, W, turn=turn); q = lambda pts: 'M' + 'L'.join('%.1f %.1f' % P(u, v) for u, v in pts) + 'Z'
     hl, hw_ = L / 2, W / 2
     out = [f'<path d="{q([(-hl-6, -hw_-6), (hl+6, -hw_-6), (hl+6, hw_+6), (-hl-6, hw_+6)])}" fill="#dfeaf3"/>',
-           '<path d="M%.1f %.1fL%.1f %.1fl0 %d L%.1f %.1fz" fill="#c3d3e2"/>' % (*P(-hl-6, hw_+6), *P(hl+6, hw_+6), slab, P(-hl-6, hw_+6)[0], P(-hl-6, hw_+6)[1] + slab),
+           (lambda a, b: '<path d="M%.1f %.1fL%.1f %.1fl0 %d L%.1f %.1fz" fill="#c3d3e2"/>' % (*a, *b, slab, a[0], a[1] + slab))(*((P(hl+6, -hw_-6), P(hl+6, hw_+6)) if turn else (P(-hl-6, hw_+6), P(hl+6, hw_+6)))),
            f'<path d="{q([(-hl, -hw_), (hl, -hw_), (hl, hw_), (-hl, hw_)])}" fill="{grass[0]}"/>']
     n = 8
     out += [f'<path d="{q([(-hl + i * L / n, -hw_), (-hl + (i + .5) * L / n, -hw_), (-hl + (i + .5) * L / n, hw_), (-hl + i * L / n, hw_)])}" fill="{grass[1]}"/>' for i in range(n)]
@@ -438,7 +493,7 @@ def goal3d(P, u, gw, gh, sg):
             f'<path d="M{ax:.1f} {ay:.1f}V{ay-gh:.1f}L{bx:.1f} {by-gh:.1f}V{by:.1f}" fill="none" stroke="{INK}" stroke-width=".8" opacity=".5"/>')
 
 # football pitch in E9: as big as fits between the roads, seen from the side
-PCX, PCY, PL, PW = best_fit('E9', 132, 84, -2, step=4)
+PCX, PCY, PL, PW = best_fit('E9', 120, 76, -2, step=3, near=(1462, 1905), ymax=1946)
 PP = pitch3d(PCX, PCY, PL, PW)
 for sg in (-1, 1):
     gx, gy = PP(sg * PL / 2, 0); add(gy + PW * .1, goal3d(PP, sg * PL / 2, PW * .3, 13, -sg))
@@ -449,16 +504,22 @@ add(by_, scaled(bx_, by_, 1.4, '<circle cx="{0}" cy="{1}" r="3.2" fill="#fff" st
 KEEP_OUT.append((PCX, PCY, PL * .64))
 
 # F10: small (tennis) court and a playground between the roads, by the real sports ground
-CCX, CCY, CL, CW = best_fit('F10', 46, 26, -7, step=2, near=(1566, 2098))
-CP = pitch3d(CCX, CCY, CL, CW, goals=False, grass=('#d9c2a8', '#d2b99c'), lw=2, slab=4)
+CCX, CCY, CL, CW = best_fit('F10', 48, 26, -7, step=2, near=(1566, 2110), turn=True)
+CP = pitch3d(CCX, CCY, CL, CW, goals=False, grass=('#d9c2a8', '#d2b99c'), lw=2, slab=4, turn=True)
 (n1x, n1y), (n2x, n2y) = CP(0, -CW / 2 - 3), CP(0, CW / 2 + 3)
 add(n2y, f'<path d="M{n1x:.1f} {n1y-7:.1f}L{n2x:.1f} {n2y-7:.1f}" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path d="M{n1x:.1f} {n1y:.1f}V{n1y-8:.1f}L{n2x:.1f} {n2y-8:.1f}V{n2y:.1f}" fill="none" stroke="{INK}" stroke-width="1.4"/>'
     f'<path d="M{n1x:.1f} {n1y-6:.1f}L{n2x:.1f} {n2y-6:.1f}M{n1x:.1f} {n1y-3:.1f}L{n2x:.1f} {n2y-3:.1f}" stroke="{INK}" stroke-width=".6" opacity=".6"/>')
 KEEP_OUT.append((CCX, CCY, CL * .6))
-PGX, PGY = max(((-math.hypot(x - CCX, y - CCY), x, y) for x in range(int(CCX - 60), int(CCX + 61), 2) for y in range(int(CCY + CW * .25 + 30), int(CCY + 90), 2)
+PGX, PGY = max(((-math.hypot(x - CCX, y - CCY), x, y) for x in range(int(CCX - 60), int(CCX + 61), 2) for y in range(int(CCY + CL * .25 + 44), int(CCY + 110), 2)
                 if in_cell('F10', x, y) and min(road_gap(x + dx, y) for dx in (-14, 0, 17)) > -8))[1:]
 add(PGY, scaled(PGX, PGY, 1.6, playground(PGX, PGY)))
 KEEP_OUT.append((PGX, PGY, 34))
+
+# playground just right of the cemetery, across the road
+for cx_, cy_, cr in CEM:
+    PX2, PY2 = max(((-math.hypot(x - cx_ - 100, y - cy_), x, y) for x in range(int(cx_ + 40), int(cx_ + 200), 3) for y in range(int(cy_ - 40), int(cy_ + 41), 3)
+                    if min(road_gap(x + dx, y) for dx in (-16, 0, 18)) > 6))[1:]
+    add(PY2, scaled(PX2, PY2, 1.9, playground(PX2, PY2))); KEEP_OUT.append((PX2, PY2, 30)); KEEP_OUT.append((cx_, cy_, cr))
 
 # radio transmitter tower in C3, where the tree by the end of the road was
 C3_TREES = [t for t in sprites if isinstance(t[1], tuple) and in_cell('C3', t[1][1], t[1][2])]
@@ -542,12 +603,40 @@ i8x0, i8y0, i8x1, i8y1 = cell_box('I8')
 herd('I8', [(horse, BROWN_H + (1,), 0, -.55), (horse, ('#f4f6f8', None, '#c9b9a6', 1), .35, .6)], anchor=(i8x0 + 36, (i8y0 + i8y1) / 2 + 10))
 # G9: brown horses on the left of the cell
 g9 = cell_box('G9')
-herd('G9', [(horse, BROWN_H + (1,), -.3, -.45), (horse, ('#a0663c', None, '#3b2a20', -1), .4, .45)], anchor=(g9[0] + 50, g9[3] - 40))
+herd('G9', [(horse, BROWN_H + (1,), -.3, -.45), (horse, ('#a0663c', None, '#3b2a20', -1), .4, .45)], anchor=(g9[0] + 26, g9[3] - 40))
 # white sheep and a fallow deer at the top of G10, beside the road
-wx, wy = near_road_spot('G10', pref=(.2, .15))
-herd('G10', [(sheep, (1, WHITE, '#3b4a5c'), -.6, -.6), (sheep, (-1, WHITE, '#3b4a5c'), .55, -.45), (sheep, (1, WHITE, '#3b4a5c'), -.1, .45),
-             (fallow_deer, (-1,), 2.4, .35)], spread=36, anchor=(wx + 44, wy + 6))
+# white sheep and the fallow deer at the top of G10, above (north of) the field track that crosses the cell
+herd('G10', [(sheep, (1, WHITE, '#3b4a5c'), -1.2, -.2), (sheep, (-1, WHITE, '#3b4a5c'), -.1, -.5), (sheep, (1, WHITE, '#3b4a5c'), -.5, .5),
+             (fallow_deer, (-1,), 1.0, .6)], spread=34, anchor=(1828, 2128), keep=26)
 sprites[:] = [t for t in sprites if not (isinstance(t[1], tuple) and any(math.hypot(t[1][1] - kx, t[1][2] - ky) < kr for kx, ky, kr in KEEP_OUT))]
+
+# house numbers (OSM addr:housenumber points, see addr.json) for the grid image: each goes to the icon of its building's cluster
+ADDR = json.loads((ROOT / 'addr.json').read_text())
+bcent = []
+for b in D['b']:
+    a = pairs(b[1:]); bcent.append((sum(p[0] for p in a) / len(a), sum(p[1] for p in a) / len(a)))
+numbers = {}
+for num, ax, ay in ADDR:
+    d, bx, by = min((math.hypot(ax - x, ay - y), x, y) for x, y in bcent)
+    k = (int(bx // 64), int(by // 64))
+    if d < 45: numbers.setdefault(k, []).append(num)
+def numkey(n): return (n.startswith('ev'), int(''.join(ch for ch in n if ch.isdigit()) or 0))
+BOOTHS = {'ev.13', 'ev.58', 'ev.67'}   # little wooden cottages, not houses
+APARTMENTS = {'244'}                    # two-storey flat-roofed block of flats
+def booth(x, y):
+    return (f'<ellipse cx="{x+2:.1f}" cy="{y+1:.1f}" rx="13" ry="2.4" fill="{SHADOW}" opacity=".5"/>'
+            f'<rect x="{x-9:.1f}" y="{y-12:.1f}" width="18" height="12" fill="#b07a4a"/>'
+            + ''.join(f'<path d="M{x-9:.1f} {y-12+i*3:.1f}h18" stroke="#8c5a32" stroke-width=".8"/>' for i in range(1, 4))
+            + snowroof([(x - 12, y - 11), (x, y - 21), (x + 12, y - 11)], '#6b4a2e')
+            + f'<path d="M{x+1:.1f} {y:.1f}v-7h5v7z" fill="#6b4a2e"/>' + window(x - 6.5, y - 9, 4.5, 4.5))
+def apartments(x, y):
+    W, H_ = 66, 34; wall = '#e8d9f0'
+    s = f'<ellipse cx="{x+6:.1f}" cy="{y+1.5:.1f}" rx="{W*.62:.1f}" ry="5" fill="{SHADOW}" opacity=".55"/>'
+    s += f'<rect x="{x-W/2:.1f}" y="{y-H_:.1f}" width="{W}" height="{H_}" fill="{wall}"/><rect x="{x-W/2:.1f}" y="{y-H_/2-1:.1f}" width="{W}" height="2" fill="#cdbbd9"/>'
+    s += ''.join(window(x - W / 2 + 4 + i * (W - 8) / 7, y - H_ + 5 + r * H_ / 2, 5.6, 6.5) for i in range(7) for r in range(2) if not (r == 1 and i == 3))
+    s += f'<path d="M{x-3.5:.1f} {y:.1f}v-11h7v11z" fill="#6b5a7a"/>'
+    s += f'<rect x="{x-W/2-2:.1f}" y="{y-H_-3:.1f}" width="{W+4}" height="4" fill="#9a8aa8"/><rect x="{x-W/2-1:.1f}" y="{y-H_-6.5:.1f}" width="{W+2}" height="4.5" rx="2.2" fill="#fff"/>'
+    return s + f'<path d="M{x-W*.6:.1f} {y+1:.1f}q{W*.3:.1f} -6 {W*.6:.1f} -1q{W*.3:.1f} -5 {W*.6:.1f} 1z" fill="#fff"/>'
 
 # houses: footprints grouped on a coarse grid, then nudged off the (now wide) roads
 cells = {}
@@ -564,24 +653,17 @@ for k, (sx_, sy_, A, n, barns) in sorted(cells.items(), key=lambda kv: -kv[1][2]
     x, y = off_road(x, y, w * .45)
     if any(math.hypot(x - kx, y - ky) < kr + w * .5 for kx, ky, kr in KEEP_OUT): continue   # pastures, pitch, tower
     if any(math.hypot(x - px, y - py) < w * .9 for px, py in placed): continue
-    placed.append((x, y)); icon_of[k] = (x, y + 4, w)
-    add(y + 4, shed(x, y + 4, min(48, 28 + A ** .5 * .4)) if barns == n else house(x, y + 4, w, rnd.choice([0, 0, 1, 2])))
+    placed.append((x, y)); icon_of[k] = (x, y + 4, w); ns = set(numbers.get(k, []))
+    if ns & BOOTHS: add(y + 4, scaled(x, y + 4, 1.3, booth(x, y + 4)))
+    elif ns & APARTMENTS: add(y + 4, apartments(x, y + 4))
+    else: add(y + 4, shed(x, y + 4, min(48, 28 + A ** .5 * .4)) if barns == n else house(x, y + 4, w, rnd.choice([0, 0, 1, 2])))
 
-# house numbers (OSM addr:housenumber points, see addr.json) for the grid image: each goes to the icon of its building's cluster
-ADDR = json.loads((ROOT / 'addr.json').read_text())
-bcent = []
-for b in D['b']:
-    a = pairs(b[1:]); bcent.append((sum(p[0] for p in a) / len(a), sum(p[1] for p in a) / len(a)))
-numbers = {}
-for num, ax, ay in ADDR:
-    d, bx, by = min((math.hypot(ax - x, ay - y), x, y) for x, y in bcent)
-    k = (int(bx // 64), int(by // 64))
-    if d < 45 and k in icon_of: numbers.setdefault(k, []).append(num)
-def numkey(n): return (n.startswith('ev'), int(''.join(ch for ch in n if ch.isdigit()) or 0))
 NUM_LABELS = []
 for k, ns in numbers.items():
+    if k not in icon_of: continue
     ns = sorted(set(ns), key=numkey); x, y, w = icon_of[k]
     NUM_LABELS.append((x, y + 6, ', '.join(ns[:3]) + (f' +{len(ns) - 3}' if len(ns) > 3 else '')))
+
 
 # ---------- winter fun: skaters, snowman, snowplough, sledging ----------
 def skater(x, y, c, flip=1):
