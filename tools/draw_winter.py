@@ -137,6 +137,9 @@ flat.append(lines(trk, f'stroke="{SNOW_SH}" stroke-width="12" stroke-dasharray="
 rail = [chaikin(simplify(pairs(a), 4), 3) for a in D['rail']]
 flat.append(lines(rail, 'stroke="#fff" stroke-width="34"') + lines(rail, f'stroke="#7d6a58" stroke-width="24" stroke-dasharray="4 8" stroke-linecap="butt"') + lines(rail, f'stroke="{INK}" stroke-width="5"'))
 svc, res, main = roads('svc', 4), roads('res', 5), roads('main', 6)
+DOTTED_SVC = {2}  # the lane climbing north from the pub: a small road, drawn dotted
+small = [w for i, w in enumerate(svc) if i in DOTTED_SVC]; svc = [w for i, w in enumerate(svc) if i not in DOTTED_SVC]
+flat.append(lines(small, f'stroke="{ROAD}" stroke-width="10" stroke-dasharray="1 14"'))
 THIN_RES = {0}   # Nádražní, the street through grid cell E11: drawn narrower on request
 svc += [w for i, w in enumerate(res) if i in THIN_RES]; res = [w for i, w in enumerate(res) if i not in THIN_RES]
 THIN_MAIN = {6}  # the road looping round the sports ground (E9-F10): residential width, so the pitches fit between
@@ -299,20 +302,23 @@ def church(x, y):
             + f'<rect x="{x-21:.1f}" y="{y-56:.1f}" width="19" height="56" fill="#fbf3dc"/><rect x="{x-11.5:.1f}" y="{y-56:.1f}" width="9.5" height="56" fill="{SHADOW}" opacity=".25"/>'
             + snowroof([(x - 23, y - 55), (x - 11.5, y - 86), (x, y - 55)], '#1f5f45')
             + f'<path d="M{x-11.5:.1f} {y-86:.1f}v-10M{x-15.5:.1f} {y-92:.1f}h8" stroke="#d9a520" stroke-width="2.4"/>'
-            f'<circle cx="{x-11.5:.1f}" cy="{y-44:.1f}" r="4.5" fill="#fff" stroke="{INK}" stroke-width="1.4"/><path d="M{x-11.5:.1f} {y-44:.1f}v-3M{x-11.5:.1f} {y-44:.1f}h2.4" stroke="{INK}" stroke-width="1"/>'
+            f'<path d="M{x-14:.1f} {y-40:.1f}v-6a2.5 2.5 0 0 1 5 0v6z" fill="{INK}" opacity=".75"/>'
             f'<path d="M{x-15:.1f} {y:.1f}v-13a3.5 3.5 0 0 1 7 0v13z" fill="#7a4f36"/>')
 def townhall(x, y):
-    return (f'<ellipse cx="{x+6:.1f}" cy="{y+1.5:.1f}" rx="30" ry="4.5" fill="{SHADOW}" opacity=".55"/>'
-            f'<rect x="{x-23:.1f}" y="{y-31:.1f}" width="46" height="31" fill="#f6d7a7"/>' + snowroof([(x - 26, y - 30), (x - 18, y - 42), (x + 18, y - 42), (x + 26, y - 30)], '#b4473a')
-            + ''.join(window(x - 18 + i * 10.5, y - 25, 5.5, 7) for i in range(4))
-            + f'<path d="M{x-4:.1f} {y:.1f}v-11h8v11z" fill="#7a4f36"/><path d="M{x:.1f} {y-42:.1f}v-17" stroke="{INK}" stroke-width="1.5"/>'
-            f'<path d="M{x:.1f} {y-59:.1f}h12v3h-12z" fill="#fff"/><path d="M{x:.1f} {y-56:.1f}h12v3h-12z" fill="#d23b33"/><path d="M{x:.1f} {y-59:.1f}l6 3-6 3z" fill="#2c5aa0"/>')
+    """the municipal office: a long one-storey building with the flag"""
+    return (f'<ellipse cx="{x+6:.1f}" cy="{y+1.5:.1f}" rx="32" ry="4.5" fill="{SHADOW}" opacity=".55"/>'
+            f'<rect x="{x-25:.1f}" y="{y-18:.1f}" width="50" height="18" fill="#f6d7a7"/>' + snowroof([(x - 28, y - 17), (x - 20, y - 28), (x + 20, y - 28), (x + 28, y - 17)], '#b4473a')
+            + ''.join(window(x - 21 + i * 10.5 + (6 if i > 1 else 0), y - 14, 5.5, 6) for i in range(4))
+            + f'<path d="M{x-4:.1f} {y:.1f}v-11h8v11z" fill="#7a4f36"/><path d="M{x:.1f} {y-28:.1f}v-15" stroke="{INK}" stroke-width="1.5"/>'
+            f'<path d="M{x:.1f} {y-43:.1f}h12v3h-12z" fill="#fff"/><path d="M{x:.1f} {y-40:.1f}h12v3h-12z" fill="#d23b33"/><path d="M{x:.1f} {y-43:.1f}l6 3-6 3z" fill="#2c5aa0"/>')
 def firestation(x, y):
-    return (f'<ellipse cx="{x+4:.1f}" cy="{y+1.5:.1f}" rx="28" ry="4.5" fill="{SHADOW}" opacity=".55"/>'
-            f'<rect x="{x-21:.1f}" y="{y-23:.1f}" width="34" height="23" fill="#f4e2b8"/>' + snowroof([(x - 24, y - 22), (x - 4, y - 36), (x + 16, y - 22)], '#8c3b32')
-            + f'<path d="M{x-15:.1f} {y:.1f}v-14a6.5 6.5 0 0 1 13 0v14z" fill="#d23b33"/><path d="M{x-15:.1f} {y-8:.1f}h13M{x-15:.1f} {y-4:.1f}h13" stroke="#a52d27" stroke-width="1.1"/>'
-            f'<rect x="{x+13:.1f}" y="{y-47:.1f}" width="11" height="47" fill="#f2b8a0"/>' + snowroof([(x + 11, y - 46), (x + 18.5, y - 58), (x + 26, y - 46)], '#d23b33')
-            + window(x + 16, y - 40, 5, 6))
+    """the fire station: one storey with a big red garage door and a siren on the roof"""
+    return (f'<ellipse cx="{x+4:.1f}" cy="{y+1.5:.1f}" rx="30" ry="4.5" fill="{SHADOW}" opacity=".55"/>'
+            f'<rect x="{x-24:.1f}" y="{y-20:.1f}" width="48" height="20" fill="#f4e2b8"/>' + snowroof([(x - 27, y - 19), (x - 19, y - 29), (x + 19, y - 29), (x + 27, y - 19)], '#8c3b32')
+            + f'<rect x="{x-20:.1f}" y="{y-16:.1f}" width="27" height="16" rx="1.5" fill="#d23b33"/>'
+            + ''.join(f'<path d="M{x-20:.1f} {y-16+i*3.2:.1f}h27" stroke="#a52d27" stroke-width="1"/>' for i in range(1, 5))
+            + window(x + 12, y - 14, 6, 6)
+            + f'<path d="M{x+3:.1f} {y-29:.1f}v-4" stroke="{INK}" stroke-width="1.2"/><path d="M{x:.1f} {y-33:.1f}h6l-1-3h-4z" fill="#2c5aa0"/>')
 def sokolovna(x, y):
     return (f'<ellipse cx="{x+6:.1f}" cy="{y+1.5:.1f}" rx="38" ry="5" fill="{SHADOW}" opacity=".55"/>'
             f'<rect x="{x-29:.1f}" y="{y-27:.1f}" width="58" height="27" fill="#f4e2b8"/>'
@@ -362,27 +368,28 @@ def shop(x, y):
             + f'<path d="M{x+7:.1f} {y:.1f}v-14h9v14z" fill="#9fc6e0"/><path d="M{x+11.5:.1f} {y-14:.1f}v14" stroke="#fff" stroke-width=".8"/>'
             f'<rect x="{x-17:.1f}" y="{y-38:.1f}" width="34" height="8" rx="2" fill="#2f8a5a"/><text x="{x:.1f}" y="{y-32:.1f}" font-size="5" text-anchor="middle" fill="#fff" font-family="Fredoka,Nunito,sans-serif" font-weight="700">SAMOOBSLUHA</text>')
 def pub(x, y):
-    """the village pub (hospoda) with a beer-mug sign"""
+    """the village pub (hospoda): green, two storeys, with a beer-mug sign"""
     return (f'<ellipse cx="{x+4:.1f}" cy="{y+1.5:.1f}" rx="24" ry="4" fill="{SHADOW}" opacity=".55"/>'
-            f'<rect x="{x-18:.1f}" y="{y-24:.1f}" width="36" height="24" fill="#f2c9a0"/>' + snowroof([(x - 21, y - 23), (x - 12, y - 36), (x + 12, y - 36), (x + 21, y - 23)], '#8c3b32')
-            + window(x - 14, y - 18, 7, 7) + window(x + 7, y - 18, 7, 7)
-            + f'<path d="M{x-4:.1f} {y:.1f}v-13a4 4 0 0 1 8 0v13z" fill="#7a4f36"/>'
-            f'<rect x="{x-14:.1f}" y="{y-9:.1f}" width="8" height="3" fill="#7a4f36"/><rect x="{x+6:.1f}" y="{y-9:.1f}" width="8" height="3" fill="#7a4f36"/>'
-            f'<path d="M{x+18:.1f} {y-22:.1f}h8M{x+24:.1f} {y-22:.1f}v3" stroke="{INK}" stroke-width="1.2"/>'
-            f'<rect x="{x+20:.1f}" y="{y-19:.1f}" width="8" height="10" rx="1.5" fill="#f2b632" stroke="{INK}" stroke-width=".8"/><path d="M{x+20:.1f} {y-18:.1f}h8" stroke="#fff" stroke-width="2.4"/>'
-            f'<path d="M{x+28:.1f} {y-17:.1f}q3 0 3 3t-3 3" fill="none" stroke="{INK}" stroke-width=".9"/>'
-            f'<rect x="{x-14:.1f}" y="{y-44:.1f}" width="28" height="8" rx="2" fill="#8c3b32"/><text x="{x:.1f}" y="{y-38:.1f}" font-size="5.4" text-anchor="middle" fill="#fff" font-family="Fredoka,Nunito,sans-serif" font-weight="700">HOSPODA</text>')
-LANDMARKS = [('Obchod Enapo', shop, (-62, 8)), ('Hospoda Womická', pub, (-14, 8)), ('Kostel sv. Jakuba', church, (-25, 16)), ('Obecní úřad', townhall, (-115, -10)), ('Hasičská zbrojnice', firestation, (6, 14)),
+            f'<rect x="{x-18:.1f}" y="{y-34:.1f}" width="36" height="34" fill="#8fc48a"/><rect x="{x-18:.1f}" y="{y-18:.1f}" width="36" height="1.6" fill="#6fa86c"/>'
+            + snowroof([(x - 21, y - 33), (x - 12, y - 46), (x + 12, y - 46), (x + 21, y - 33)], '#8c3b32')
+            + window(x - 14, y - 15, 7, 7) + window(x + 7, y - 15, 7, 7)
+            + ''.join(window(x - 14 + i * 10.5, y - 30, 6, 7) for i in range(3))
+            + f'<path d="M{x-4:.1f} {y:.1f}v-12a4 4 0 0 1 8 0v12z" fill="#7a4f36"/>'
+            f'<path d="M{x+18:.1f} {y-24:.1f}h8M{x+24:.1f} {y-24:.1f}v3" stroke="{INK}" stroke-width="1.2"/>'
+            f'<rect x="{x+20:.1f}" y="{y-21:.1f}" width="8" height="10" rx="1.5" fill="#f2b632" stroke="{INK}" stroke-width=".8"/><path d="M{x+20:.1f} {y-20:.1f}h8" stroke="#fff" stroke-width="2.4"/>'
+            f'<path d="M{x+28:.1f} {y-19:.1f}q3 0 3 3t-3 3" fill="none" stroke="{INK}" stroke-width=".9"/>'
+            f'<rect x="{x-14:.1f}" y="{y-54:.1f}" width="28" height="8" rx="2" fill="#2f6b3a"/><text x="{x:.1f}" y="{y-48:.1f}" font-size="5.4" text-anchor="middle" fill="#fff" font-family="Fredoka,Nunito,sans-serif" font-weight="700">HOSPODA</text>')
+LANDMARKS = [('Obchod Enapo', shop, (-62, -94)), ('Hospoda Womická', pub, (32, -32)), ('Kostel sv. Jakuba', church, (-70, 16)), ('Obecní úřad', townhall, (-160, -10)), ('Hasičská zbrojnice', firestation, (6, 14)),
              ('Sokolovna', sokolovna, (58, -60)), ('Zastávka Omice', halt, (24, -4)), ('Občerstvení U přejezdu', kiosk, (-6, 12)),
              ]
 LK = 2.3
 lm_pts = []
-LK_OF = {'Obchod Enapo': 1.9, 'Hospoda Womická': 1.9}
+LK_OF = {'Obchod Enapo': 1.9, 'Hospoda Womická': 1.9, 'Obecní úřad': 2.0}
 for name, fn, (dx, dy) in LANDMARKS:
     x, y = POI[name]; x += dx; y += dy
     add(y, scaled(x, y, LK_OF.get(name, LK), fn(x, y))); lm_pts.append((x, y))
 # kindergarten: building and its playground on the strip by the road (G7)
-KGX, KGY = 1712, 1668
+KGX, KGY = 1686, 1668
 add(KGY, scaled(KGX, KGY, 1.9, kindergarten(KGX, KGY)))
 flat.append(f'<path d="M{KGX-48} {KGY+12}h70l-6 50h-62z" fill="{SNOW2}" stroke="#e0b8a0" stroke-width="2.5" stroke-dasharray="4 3"/>')
 add(KGY + 52, scaled(KGX - 24, KGY + 52, 1.6, playground(KGX - 24, KGY + 52)))
@@ -621,12 +628,12 @@ i8x0, i8y0, i8x1, i8y1 = cell_box('I8')
 herd('I8', [(horse, BROWN_H + (1,), 0, -.55), (horse, ('#f4f6f8', None, '#c9b9a6', 1), .35, .6)], anchor=(i8x0 + 36, (i8y0 + i8y1) / 2 + 10))
 # G9: brown horses on the left of the cell
 g9 = cell_box('G9')
-herd('G9', [(horse, BROWN_H + (1,), -.3, -.45), (horse, ('#a0663c', None, '#3b2a20', -1), .4, .45)], anchor=(g9[0] + 2, g9[3] - 22))
+herd('G9', [(horse, BROWN_H + (1,), -.3, -.45), (horse, ('#a0663c', None, '#3b2a20', -1), .4, .45)], anchor=(g9[0] - 22, g9[3] - 20))
 # white sheep and a fallow deer at the top of G10, beside the road
 # white sheep and the fallow deer at the top of G10, above (north of) the field track that crosses the cell
 herd('G10', [(sheep, (1, WHITE, '#3b4a5c'), -.8, -.15), (sheep, (-1, WHITE, '#3b4a5c'), .45, -.45), (sheep, (1, WHITE, '#3b4a5c'), -.25, .55),
-             (fallow_deer, (-1,), 1.25, 1.55)], spread=34, anchor=(1828, 2128), keep=26)
-sprites[:] = [t for t in sprites if not (isinstance(t[1], tuple) and math.hypot(t[1][1] - 1840, t[1][2] - 2140) < 72)]   # no trees through the pasture
+             (fallow_deer, (-1,), 1.25, 1.55)], spread=34, anchor=(1772, 2128), keep=26)
+sprites[:] = [t for t in sprites if not (isinstance(t[1], tuple) and math.hypot(t[1][1] - 1784, t[1][2] - 2140) < 72)]   # no trees through the pasture
 sprites[:] = [t for t in sprites if not (isinstance(t[1], tuple) and any(math.hypot(t[1][1] - kx, t[1][2] - ky) < kr for kx, ky, kr in KEEP_OUT))]
 
 # house numbers (OSM addr:housenumber points, see addr.json) for the grid image: each goes to the icon of its building's cluster
@@ -640,7 +647,8 @@ for num, ax, ay in ADDR:
     k = (int(bx // 64), int(by // 64))
     if d < 45: numbers.setdefault(k, []).append(num)
 def numkey(n): return (n.startswith('ev'), int(''.join(ch for ch in n if ch.isdigit()) or 0))
-BOOTHS = {'ev.13', 'ev.58', 'ev.67'}   # little wooden cottages, not houses
+BOOTHS = {'ev.13'}   # little wooden cottages, not houses
+GONE = {'ev.58', 'ev.67'}   # cottages above the sheep pasture: removed on request
 APARTMENTS = {'244'}                    # two-storey flat-roofed block of flats
 def booth(x, y):
     return (f'<ellipse cx="{x+2:.1f}" cy="{y+1:.1f}" rx="13" ry="2.4" fill="{SHADOW}" opacity=".5"/>'
@@ -670,9 +678,11 @@ for k, (sx_, sy_, A, n, barns) in sorted(cells.items(), key=lambda kv: -kv[1][2]
     if any(math.hypot(x - lx, y - ly) < 80 for lx, ly in lm_pts): continue
     w = max(32, min(44, 22 + A ** .5 * .45))
     x, y = off_road(x, y, w * .45)
+    if any(math.hypot(x - lx, y - ly) < 80 for lx, ly in lm_pts): continue   # pushed off the road onto a landmark
     if any(math.hypot(x - kx, y - ky) < kr + w * .5 for kx, ky, kr in KEEP_OUT): continue   # pastures, pitch, tower
-    if (in_cell('G10', x, y) or math.hypot(x - 1828, y - 2128) < 100) and 'ev.74' not in numbers.get(k, []): continue   # the sheep pasture
+    if (in_cell('G10', x, y) or math.hypot(x - 1772, y - 2128) < 100) and 'ev.74' not in numbers.get(k, []): continue   # the sheep pasture
     if any(math.hypot(x - px, y - py) < w * .9 for px, py in placed): continue
+    if set(numbers.get(k, [])) & GONE: continue
     placed.append((x, y)); icon_of[k] = (x, y + 4, w); ns = set(numbers.get(k, []))
     if ns & BOOTHS: add(y + 4, scaled(x, y + 4, 1.3, booth(x, y + 4)))
     elif ns & APARTMENTS: add(y + 4, apartments(x, y + 4))
@@ -717,10 +727,7 @@ px, py = POI['Velký rybník']
 for i, (dx, dy, c, fl) in enumerate([(-38, -8, '#d23b33', 1), (6, 14, '#2c5aa0', -1), (34, -20, '#2f8f6a', 1)]):
     add(py + dy, scaled(px + dx, py + dy, 2.0, skater(px + dx, py + dy, c, fl)))
 flat.append(f'<path d="M{px-70:.1f} {py+2:.1f}q30-26 70-6t60-8" fill="none" stroke="#fff" stroke-width="2.5" stroke-dasharray="6 6" opacity=".9"/>')
-sx2, sy2 = POI['Kostel sv. Jakuba']
-for cand in [(sx2 - 40, sy2 + 120), (sx2 - 70, sy2 + 150), (sx2 + 60, sy2 + 140), (sx2 - 150, sy2 + 90)]:
-    if not on_road(*cand, 30) and all(math.hypot(cand[0] - a, cand[1] - b) > 75 for a, b in lm_pts) \
-       and all(math.hypot(cand[0] - a, cand[1] - b) > r + 20 for a, b, r in KEEP_OUT): add(cand[1], scaled(cand[0], cand[1], 2.2, snowman(*cand))); break
+# (the snowman was removed: its spot by the church is forest)
 mpts = sorted([(x, y) for m in main for x, y in m if inview(x, y, -250)], key=lambda p: p[1])
 x, y = mpts[int(len(mpts) * .35)]; add(y + 6, scaled(x, y + 6, 2.1, plough(x, y + 6)))
 
