@@ -10,6 +10,12 @@ import json, math, pathlib, random
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 D = json.loads((ROOT / 'data.json').read_text())
 X0, Y0, VW, VH = 700, 560, 1700, 2360
+GC, GR = 10, 14   # guide grid: columns A-J, rows 1-14
+def cell_box(c):
+    i = 'ABCDEFGHIJ'.index(c[0]); j = int(c[1:]) - 1; cw, ch = VW / GC, VH / GR
+    return X0 + i * cw, Y0 + j * ch, X0 + (i + 1) * cw, Y0 + (j + 1) * ch
+def in_cell(c, x, y):
+    x0, y0, x1, y1 = cell_box(c); return x0 <= x < x1 and y0 <= y < y1
 PX = 1.0
 rnd = random.Random(23)
 
@@ -111,7 +117,6 @@ for f in L.get('pitch', []):
 streams = [chaikin(simplify(pairs(s), 5), 3) for s in D['stream']]
 flat.append(''.join(f'<path d="{d_of(s)}" fill="none" stroke="#fff" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>' for s in streams))
 flat.append(''.join(f'<path d="{d_of(s)}" fill="none" stroke="{STREAM}" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>' for s in streams))
-flat.append(''.join(f'<path d="{d_of(s)}" fill="none" stroke="{ICE2}" stroke-width="5" stroke-dasharray="24 40" stroke-linecap="round"/>' for s in streams))
 ponds = [chaikin(pairs(w), 3, True) for w in D['water']]
 flat.append(''.join(f'<path d="{d_of(p, True)}" fill="{ICE}" stroke="{ICE_EDGE}" stroke-width="12"/>' for p in ponds))
 for p in ponds:
@@ -129,11 +134,12 @@ flat.append(lines(trk, f'stroke="{SNOW_SH}" stroke-width="12" stroke-dasharray="
 rail = [chaikin(simplify(pairs(a), 4), 3) for a in D['rail']]
 flat.append(lines(rail, 'stroke="#fff" stroke-width="34"') + lines(rail, f'stroke="#7d6a58" stroke-width="24" stroke-dasharray="4 8" stroke-linecap="butt"') + lines(rail, f'stroke="{INK}" stroke-width="5"'))
 svc, res, main = roads('svc', 4), roads('res', 5), roads('main', 6)
+THIN_RES = {0}   # Nádražní, the street through grid cell E11: drawn narrower on request
+svc += [w for i, w in enumerate(res) if i in THIN_RES]; res = [w for i, w in enumerate(res) if i not in THIN_RES]
 RW = {'svc': 22, 'res': 40, 'main': 52}
 flat.append(lines(svc, f'stroke="{ROAD_EDGE}" stroke-width="{RW["svc"]+10}"') + lines(res, f'stroke="{ROAD_EDGE}" stroke-width="{RW["res"]+14}"') + lines(main, f'stroke="{ROAD_EDGE}" stroke-width="{RW["main"]+16}"'))
 flat.append(lines(svc + res + main, f'stroke="{SNOW_SH}" stroke-width="0"'))
 flat.append(lines(svc, f'stroke="{ROAD}" stroke-width="{RW["svc"]}"') + lines(res, f'stroke="{ROAD}" stroke-width="{RW["res"]}"') + lines(main, f'stroke="{ROAD}" stroke-width="{RW["main"]}"'))
-flat.append(lines(res + main, f'stroke="{DASH}" stroke-width="4" stroke-dasharray="18 16" stroke-linecap="butt"'))
 SEGS = [(p[i], p[i + 1], RW[k] / 2 + 8) for k, ps in (('svc', svc), ('res', res), ('main', main)) for p in ps for i in range(len(p) - 1)]
 def off_road(x, y, need):
     for _ in range(4):
@@ -314,14 +320,29 @@ def polyline_at(p, dist):
         if dist <= l: return ax + (bx - ax) * dist / l, ay + (by - ay) * dist / l, math.atan2(by - ay, bx - ax)
         dist -= l
     return None
-def car_top(x, y, ang, colour, loco):
-    a = math.degrees(ang)
-    wins = ''.join(f'<rect x="{-20+i*10:.1f}" y="-11.5" width="6" height="3" rx="1" fill="{WIN_LIT}"/><rect x="{-20+i*10:.1f}" y="8.5" width="6" height="3" rx="1" fill="{WIN_LIT}"/>' for i in range(5) if not (loco and i == 0))
-    nose = '<path d="M27-11q7 0 7 11t-7 11z" fill="#a52d27"/><rect x="27" y="-6" width="4" height="12" rx="1.5" fill="#cfe7f5"/>' if loco else ''
-    return (f'<g transform="translate({x:.1f} {y:.1f}) rotate({a:.1f})">'
-            f'<rect x="-26" y="-9" width="56" height="26" rx="6" fill="{SHADOW}" opacity=".55"/>'
-            f'<rect x="-27" y="-12" width="54" height="24" rx="6" fill="{colour}"/>{nose}{wins}'
-            f'<rect x="-22" y="-6" width="44" height="12" rx="5" fill="#fff"/><path d="M-18-1.5q4-3 8 0t8 0t8 0t8 0" fill="none" stroke="#e3edf5" stroke-width="2"/></g>')
+def car_side(p1, p2, colour, loco):
+    (ax, ay), (bx, by) = p1, p2
+    L = math.hypot(bx - ax, by - ay) or 1; nx, ny = -(by - ay) / L, (bx - ax) / L
+    if ny > 0: nx, ny = -nx, -ny                 # roof recedes "up" the picture, side faces the viewer
+    Hc, dep, lift = 26, 13, 5                    # side height, roof depth, wheel clearance
+    def P(t, h, d=0): return (ax + (bx - ax) * t + nx * d, ay + (by - ay) * t - lift - h + ny * d)
+    def quad(*q): return 'M' + 'L'.join(f'{x:.1f} {y:.1f}' for x, y in q) + 'Z'
+    darker = {'#d23b33': '#a52d27', '#f2c94c': '#d9a520'}[colour]
+    s = f'<ellipse cx="{(ax+bx)/2+6:.1f}" cy="{(ay+by)/2+2:.1f}" rx="{L*.55:.1f}" ry="9" fill="{SHADOW}" opacity=".55" transform="rotate({math.degrees(math.atan2(by-ay, bx-ax)):.1f} {(ax+bx)/2+6:.1f} {(ay+by)/2+2:.1f})"/>'
+    s += f'<path d="{quad(P(0, Hc), P(1, Hc), P(1, Hc, dep), P(0, Hc, dep))}" fill="{darker}"/>'
+    s += f'<path d="{quad(P(.02, Hc + 2.5), P(.98, Hc + 2.5), P(.98, Hc + 1, dep - 1), P(.02, Hc + 1, dep - 1))}" fill="#fff"/>'
+    s += f'<path d="{quad(P(0, 0), P(1, 0), P(1, Hc), P(0, Hc))}" fill="{colour}"/>'
+    s += f'<path d="{quad(P(0, 0), P(1, 0), P(1, 4), P(0, 4))}" fill="{darker}"/>'
+    n = 3 if loco else 4
+    for k in range(n):
+        t0 = (.12 if not loco else .08) + k * (.8 / 4); t1 = t0 + .12
+        s += f'<path d="{quad(P(t0, 11), P(t1, 11), P(t1, 20), P(t0, 20))}" fill="{WIN_LIT}"/>'
+    if loco:
+        s += f'<path d="{quad(P(.82, 9), P(.95, 9), P(.95, 21), P(.82, 21))}" fill="#cfe7f5"/>'
+        fx, fy = P(1, 6); s += f'<circle cx="{fx:.1f}" cy="{fy:.1f}" r="3" fill="#ffe9a0"/>'
+    for t in (.2, .8):
+        wx, wy = P(t, 0); s += f'<circle cx="{wx:.1f}" cy="{wy+1:.1f}" r="4.6" fill="{INK}"/><circle cx="{wx:.1f}" cy="{wy+1:.1f}" r="1.6" fill="#9fb0c0"/>'
+    return s
 cand = []
 for r_ in rail:
     acc = 0
@@ -334,9 +355,10 @@ for r_ in rail:
 _, line_, s0 = min(cand, key=lambda c: c[0])
 total = sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(line_, line_[1:]))
 step = 60; start = s0 + 150 if s0 + 150 + 3 * step < total else max(0, s0 - 150 - 3 * step)
+CL = step - 7
 for i, col in enumerate(['#f2c94c', '#f2c94c', '#d23b33']):
-    q = polyline_at(line_, start + i * step)
-    if q: add(q[1] + 12, car_top(q[0], q[1], q[2], col, i == 2))
+    q1, q2 = polyline_at(line_, start + i * step - CL / 2), polyline_at(line_, start + i * step + CL / 2)
+    if q1 and q2: add(max(q1[1], q2[1]) + 2, car_side(q1[:2], q2[:2], col, i == 2))
 
 # houses: footprints grouped on a coarse grid, then nudged off the (now wide) roads
 cells = {}
@@ -351,6 +373,7 @@ for k, (sx_, sy_, A, n, barns) in sorted(cells.items(), key=lambda kv: -kv[1][2]
     if any(math.hypot(x - lx, y - ly) < 80 for lx, ly in lm_pts): continue
     w = max(32, min(44, 22 + A ** .5 * .45))
     x, y = off_road(x, y, w * .45)
+    if in_cell('H7', x, y): continue   # sheep pasture instead of buildings
     if any(math.hypot(x - px, y - py) < w * .9 for px, py in placed): continue
     placed.append((x, y))
     add(y + 4, shed(x, y + 4, min(48, 28 + A ** .5 * .4)) if barns == n else house(x, y + 4, w, rnd.choice([0, 0, 1, 2])))
@@ -388,6 +411,18 @@ x, y = mpts[int(len(mpts) * .35)]; add(y + 6, scaled(x, y + 6, 2.1, plough(x, y 
 
 # sledders: removed for now, to be placed where the user says (sledder() is kept above)
 
+def sheep(x, y, flip=1):
+    wool = ''.join(f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="{c}"/>' for cx, cy, r, c in
+                   [(-6, -10, 6, '#b27c52'), (0, -13, 6.5, '#c48d60'), (6, -10, 6, '#b27c52'), (-3, -7, 6, '#c48d60'), (4, -7, 6, '#c48d60'), (-1, -15.5, 4, '#d6a275'), (-6, -12.5, 2.6, '#d6a275')])
+    return (f'<g transform="translate({x:.1f} {y:.1f}) scale({flip} 1)"><ellipse cx="1" cy="0.5" rx="12" ry="2.2" fill="{SHADOW}" opacity=".6"/>'
+            f'<path d="M-6 -3v3M-2 -3v3M3 -3v3M7 -3v3" stroke="#3b2a20" stroke-width="1.8" stroke-linecap="round"/>{wool}'
+            f'<path d="M0-19q-6 1-6 4q3-2 6-2q3 0 6 2q0-3-6-4z" fill="#fff"/>'
+            f'<ellipse cx="11" cy="-12" rx="3.6" ry="4.4" fill="#3b2a20"/><ellipse cx="8.4" cy="-14.5" rx="2" ry="1" fill="#3b2a20" transform="rotate(-30 8.4 -14.5)"/>'
+            f'<circle cx="12.2" cy="-13" r=".8" fill="#fff"/></g>')
+hx0, hy0, hx1, hy1 = cell_box('H7'); hcx, hcy = (hx0 + hx1) / 2, (hy0 + hy1) / 2
+for dx, dy, fl in ((-42, -18, 1), (14, 18, -1), (48, -30, 1)):
+    add(hcy + dy, scaled(hcx + dx, hcy + dy, 2.3, sheep(hcx + dx, hcy + dy, fl)))
+
 # ---------- render sprites ----------
 out_sprites = []
 for y, s in sorted(sprites, key=lambda t: t[0]):
@@ -413,7 +448,7 @@ def hill_band():
         wave += f'Q{x1:.0f} {edge + (30 if i % 2 else -12)} {x2:.0f} {edge}'
     s = f'<clipPath id="hb"><path d="{wave}V{top-60}H{X0-80}z"/></clipPath><g clip-path="url(#hb)">'
     s += f'<rect x="{X0-80}" y="{top-60}" width="{VW+160}" height="420" fill="{SKY}"/>'
-    s += hills(top + 125, 95, 4, '#dfeaf4', 3, edge + 60) + hills(top + 180, 80, 6, '#edf3f9', 5, edge + 60) + hills(top + 232, 50, 9, '#ffffff', 8, edge + 60)
+    s += hills(top + 125, 95, 4, '#dfeaf4', 3, edge + 60) + hills(top + 180, 80, 6, '#edf3f9', 5, edge + 60) + hills(top + 232, 50, 9, SNOW, 8, edge + 60)
     # the wooded hills north of the village: three rows of trees, mostly broadleaf, back to front
     r = random.Random(4); rows = []
     for y0, y1, h0, h1, gap in ((top + 118, top + 150, 30, 40, 30), (top + 165, top + 205, 42, 54, 34), (top + 212, top + 262, 52, 66, 40)):
@@ -421,8 +456,10 @@ def hill_band():
         while x < X0 + VW + 40:
             if r.random() < .88: rows.append((r.uniform(y0, y1), x + r.uniform(-8, 8), r.uniform(h0, h1)))
             x += gap * r.uniform(.7, 1.2)
+    s += '</g>'
+    s += (f'<defs><linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{SNOW}"/><stop offset=".55" stop-color="{SNOW}" stop-opacity=".85"/>'
+          f'<stop offset="1" stop-color="{SNOW}" stop-opacity="0"/></linearGradient></defs><rect x="{X0-80}" y="{edge-40}" width="{VW+160}" height="130" fill="url(#fade)"/>')
     for y, x, h in sorted(rows): s += pine(x, y, h) if r.random() < .15 else leaf(x, y, h * .95)
-    s += '</g>' + f'<path d="{wave}" fill="none" stroke="#fff" stroke-width="8"/>'
     return s
 def cloud(x, y, s):
     return f'<g transform="translate({x} {y}) scale({s})"><path d="M-30 12a12 12 0 0 1 6-20a16 16 0 0 1 30-6a12 12 0 0 1 22 8a10 10 0 0 1 2 18z" fill="#fff"/><path d="M-30 12h60" stroke="#d3e2ef" stroke-width="2"/></g>'
@@ -450,8 +487,8 @@ svg = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="{X0} {Y0} {VW} {VH}" 
 <g clip-path="url(#frame)">
 <rect x="{X0}" y="{Y0}" width="{VW}" height="{VH}" fill="{SNOW}"/>
 {''.join(flat)}
-{''.join(out_sprites)}
 {hill_band()}
+{''.join(out_sprites)}
 {cloud(X0+150, Y0+65, 2.3)}{cloud(X0+700, Y0+40, 1.6)}{cloud(X0+1500, Y0+70, 2)}
 {birds(X0+930, Y0+90)}
 {flakes}
