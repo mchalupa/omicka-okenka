@@ -5,20 +5,23 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Omice picture map</title>
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#cfe9f0,#1d2a1c);--ink:light-dark(#22402a,#e9f0c6)}
+:root{color-scheme:light dark;--bg:light-dark(#dcebf5,#16222c);--ink:light-dark(#2a3a4a,#e6eef5)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box}
+*{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif;padding:16px}
-figure{margin:0 auto;max-width:1000px}
-img{display:block;width:100%;height:auto;border-radius:12px;box-shadow:0 6px 0 rgba(34,64,42,.25)}
-figcaption{margin-top:10px;font-size:13px;opacity:.8}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:20px;max-width:1500px;margin:0 auto}
+figure{margin:0}
+img{display:block;width:100%;height:auto;border-radius:12px;box-shadow:0 6px 0 rgba(42,58,74,.2)}
+figcaption{margin-top:8px;font-weight:700}
+p{max-width:1500px;margin:16px auto 0;font-size:13px;opacity:.8}
 a{color:inherit}
 </style>
 </head>
 <body>
-<figure>
-<img src="omice-map.png" alt="Flat cartoon picture map of the village of Omice with hills, roads, streams, ponds, houses, the church and the railway halt" width="1700" height="2360">
-<figcaption>Picture map of Omice, drawn from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> data © OpenStreetMap contributors.</figcaption>
-</figure>
+<div class="grid">
+<figure><img src="omice-map-winter.png" alt="Winter cartoon picture map of Omice: snowy roofs, wide roads, frozen pond with skaters, sledders on the hills" width="1700" height="2360"><figcaption>Draft 2: winter</figcaption></figure>
+<figure><img src="omice-map.png" alt="Summer cartoon picture map of Omice with hills, roads, streams, ponds, houses, the church and the railway halt" width="1700" height="2360"><figcaption>Draft 1: summer</figcaption></figure>
+</div>
+<p>Drawn from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> data © OpenStreetMap contributors.</p>
 </body>
 </html>

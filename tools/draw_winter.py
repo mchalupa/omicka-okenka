@@ -1,0 +1,427 @@
+"""Draft 2: an even more cartoonish WINTER picture map of Omice, drawn from data.json.
+
+Usage: python3 tools/draw_winter.py  ->  art/omice-map-winter.svg
+Differences from draw_map.py: forests become a few big snowy pines, roads are
+drawn far wider than real (houses are pushed off them), sprites are bigger, and
+everything is in snow: white roofs, lit windows, chimney smoke, frozen ponds.
+"""
+import json, math, pathlib, random
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+D = json.loads((ROOT / 'data.json').read_text())
+X0, Y0, VW, VH = 700, 560, 1700, 2360
+PX = 1.0
+rnd = random.Random(23)
+
+# ---------- winter palette ----------
+SKY = '#bcdcf0'
+SNOW, SNOW2, SNOW_SH = '#f7fbff', '#eaf2f9', '#d3e2ef'
+FIELDS = ['#eef4fa', '#e4edf6', '#f2f6fb', '#e8f0f7']
+FURROW = '#d9e5f0'
+ICE, ICE2, ICE_EDGE = '#bfe4f4', '#e3f4fb', '#ffffff'
+STREAM = '#79b5dd'
+ROAD, ROAD_EDGE, DASH = '#8f9aa6', '#ffffff', '#f7fbff'
+PINE = ['#1f5f45', '#2a7050', '#245a40', '#33805a']
+TRUNK = '#7a4f36'
+WALLS = ['#f6d7a7', '#f2b8a0', '#cfe3d4', '#f4e2b8', '#d9c8e8', '#f6c98a']
+EAVES = ['#b4473a', '#8c3b32', '#2f6b5a', '#5a4a7a', '#b4473a']
+WIN_LIT, WIN_DARK = '#ffd66b', '#3b4a5c'
+INK = '#3b4a5c'
+SHADOW = '#9fb8cf'
+
+# ---------- geometry helpers ----------
+def pairs(a): return [(a[i], a[i + 1]) for i in range(0, len(a), 2)]
+def chaikin(p, it=2, closed=False):
+    for _ in range(it):
+        if len(p) < 3: return p
+        q = [] if closed else [p[0]]
+        n = len(p) if closed else len(p) - 1
+        for i in range(n):
+            a, b = p[i], p[(i + 1) % len(p)]
+            q += [(a[0] * .75 + b[0] * .25, a[1] * .75 + b[1] * .25), (a[0] * .25 + b[0] * .75, a[1] * .25 + b[1] * .75)]
+        if not closed: q.append(p[-1])
+        p = q
+    return p
+def simplify(p, eps):
+    if len(p) < 3: return p
+    (ax, ay), (bx, by) = p[0], p[-1]; dx, dy = bx - ax, by - ay; L = math.hypot(dx, dy) or 1e-9
+    i, dm = 0, 0
+    for k in range(1, len(p) - 1):
+        d = abs(dy * p[k][0] - dx * p[k][1] + bx * ay - by * ax) / L
+        if d > dm: i, dm = k, d
+    return simplify(p[:i + 1], eps)[:-1] + simplify(p[i:], eps) if dm > eps else [p[0], p[-1]]
+def d_of(p, closed=False): return 'M' + 'L'.join(f'{x:.1f} {y:.1f}' for x, y in p) + ('Z' if closed else '')
+def pip(x, y, p):
+    c = False
+    for i in range(len(p)):
+        x1, y1 = p[i - 1]; x2, y2 = p[i]
+        if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1: c = not c
+    return c
+def inview(x, y, m=0): return X0 - m <= x <= X0 + VW + m and Y0 - m <= y <= Y0 + VH + m
+def scatter(poly, step, jitter):
+    xs = [q[0] for q in poly]; ys = [q[1] for q in poly]; out = []; y = min(ys)
+    while y < max(ys):
+        x = min(xs) + rnd.random() * step
+        while x < max(xs):
+            px, py = x + rnd.uniform(-jitter, jitter), y + rnd.uniform(-jitter, jitter)
+            if pip(px, py, poly) and inview(px, py): out.append((px, py))
+            x += step
+        y += step * .85
+    return out
+def along(p, every):
+    out = []; carry = 0
+    for (ax, ay), (bx, by) in zip(p, p[1:]):
+        L = math.hypot(bx - ax, by - ay); t = carry
+        while t < L:
+            out.append((ax + (bx - ax) * t / L, ay + (by - ay) * t / L, math.atan2(by - ay, bx - ax))); t += every
+        carry = t - L
+    return out
+def area(a): return abs(sum(a[i - 1][0] * a[i][1] - a[i][0] * a[i - 1][1] for i in range(len(a)))) / 2
+def scaled(x, y, k, svg): return f'<g transform="translate({x:.1f} {y:.1f}) scale({k}) translate({-x:.1f} {-y:.1f})">{svg}</g>'
+
+flat, sprites = [], []
+def add(y, svg): sprites.append((y, svg))
+L, H = D['land'], D['hw']
+
+# ---------- ground: snowy fields with faint furrows, no forest fill ----------
+for i, f in enumerate(L.get('farm', [])):
+    p = chaikin(simplify(pairs(f), 6), 3, True)
+    ang = (i * 47) % 180
+    flat.append(f'<clipPath id="fc{i}"><path d="{d_of(p, True)}"/></clipPath><path d="{d_of(p, True)}" fill="{FIELDS[i % 4]}"/>'
+                f'<g clip-path="url(#fc{i})"><rect x="{X0-800}" y="{Y0-800}" width="{VW+1600}" height="{VH+1600}" fill="url(#fur)" transform="rotate({ang} {X0+VW/2} {Y0+VH/2})"/></g>')
+for k in ('meadow', 'grass', 'rec', 'garden', 'allot', 'orchard'):
+    for f in L.get(k, []):
+        flat.append(f'<path d="{d_of(chaikin(simplify(pairs(f), 5), 3, True), True)}" fill="{SNOW2}"/>')
+for f in L.get('cem', []):
+    flat.append(f'<path d="{d_of(chaikin(pairs(f), 1, True), True)}" fill="{SNOW2}" stroke="#c9d6e2" stroke-width="5"/>')
+    for x, y in scatter(pairs(f), 20, 2):
+        add(y, f'<path d="M{x:.1f} {y-13:.1f}v13M{x-5:.1f} {y-9:.1f}h10" stroke="#8a97a6" stroke-width="3"/><path d="M{x-2:.1f} {y-14:.1f}h4" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>')
+for f in L.get('quarry', []):
+    p = chaikin(simplify(pairs(f), 6), 3, True)
+    flat.append(f'<path d="{d_of(p, True)}" fill="#e6e0d6"/>')
+    for x, y in scatter(pairs(f), 70, 12):
+        w = rnd.uniform(44, 64)
+        add(y, f'<path d="M{x-w/2:.1f} {y:.1f}L{x-w*.1:.1f} {y-w*.62:.1f}L{x+w*.12:.1f} {y-w*.38:.1f}L{x+w*.24:.1f} {y-w*.5:.1f}L{x+w/2:.1f} {y:.1f}z" fill="#a99f92"/>'
+               f'<path d="M{x-w*.1:.1f} {y-w*.62:.1f}L{x+w*.12:.1f} {y-w*.38:.1f}L{x+w*.24:.1f} {y-w*.5:.1f}L{x+w/2:.1f} {y:.1f}H{x+w*.05:.1f}z" fill="#8f8578"/>'
+               f'<path d="M{x-w*.26:.1f} {y-w*.32:.1f}L{x-w*.1:.1f} {y-w*.62:.1f}L{x+w*.02:.1f} {y-w*.47:.1f}L{x-w*.06:.1f} {y-w*.4:.1f}z" fill="#fff"/>')
+for f in L.get('pitch', []):
+    flat.append(f'<path d="{d_of(pairs(f), True)}" fill="#e9eef3" stroke="#c9d6e2" stroke-width="3"/>')
+
+# ---------- water: frozen ponds, half-frozen streams ----------
+streams = [chaikin(simplify(pairs(s), 5), 3) for s in D['stream']]
+flat.append(''.join(f'<path d="{d_of(s)}" fill="none" stroke="#fff" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>' for s in streams))
+flat.append(''.join(f'<path d="{d_of(s)}" fill="none" stroke="{STREAM}" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>' for s in streams))
+flat.append(''.join(f'<path d="{d_of(s)}" fill="none" stroke="{ICE2}" stroke-width="5" stroke-dasharray="24 40" stroke-linecap="round"/>' for s in streams))
+ponds = [chaikin(pairs(w), 3, True) for w in D['water']]
+flat.append(''.join(f'<path d="{d_of(p, True)}" fill="{ICE}" stroke="{ICE_EDGE}" stroke-width="12"/>' for p in ponds))
+for p in ponds:
+    xs = [q[0] for q in p]
+    if max(xs) - min(xs) < 50: continue
+    for x, y in scatter(p, 46, 8):
+        if pip(x - 14, y, p) and pip(x + 14, y, p):
+            flat.append(f'<path d="M{x-14:.1f} {y+4:.1f}L{x+10:.1f} {y-6:.1f}M{x-4:.1f} {y+7:.1f}L{x+14:.1f} {y:.1f}" stroke="{ICE2}" stroke-width="3" stroke-linecap="round"/>')
+
+# ---------- roads: much wider than real, with snowbanks ----------
+def roads(key, eps, it=3): return [chaikin(simplify(pairs(a), eps), it) for a in H.get(key, [])]
+lines = lambda ps, attr: ''.join(f'<path d="{d_of(p)}" fill="none" stroke-linejoin="round" {attr if "linecap" in attr else attr + " stroke-linecap=\"round\""}/>' for p in ps)
+trk = roads('track', 6)
+flat.append(lines(trk, f'stroke="{SNOW_SH}" stroke-width="12" stroke-dasharray="1 16"'))
+rail = [chaikin(simplify(pairs(a), 4), 3) for a in D['rail']]
+flat.append(lines(rail, 'stroke="#fff" stroke-width="34"') + lines(rail, f'stroke="#7d6a58" stroke-width="24" stroke-dasharray="4 8" stroke-linecap="butt"') + lines(rail, f'stroke="{INK}" stroke-width="5"'))
+svc, res, main = roads('svc', 4), roads('res', 5), roads('main', 6)
+RW = {'svc': 22, 'res': 40, 'main': 52}
+flat.append(lines(svc, f'stroke="{ROAD_EDGE}" stroke-width="{RW["svc"]+10}"') + lines(res, f'stroke="{ROAD_EDGE}" stroke-width="{RW["res"]+14}"') + lines(main, f'stroke="{ROAD_EDGE}" stroke-width="{RW["main"]+16}"'))
+flat.append(lines(svc + res + main, f'stroke="{SNOW_SH}" stroke-width="0"'))
+flat.append(lines(svc, f'stroke="{ROAD}" stroke-width="{RW["svc"]}"') + lines(res, f'stroke="{ROAD}" stroke-width="{RW["res"]}"') + lines(main, f'stroke="{ROAD}" stroke-width="{RW["main"]}"'))
+flat.append(lines(res + main, f'stroke="{DASH}" stroke-width="4" stroke-dasharray="18 16" stroke-linecap="butt"'))
+SEGS = [(p[i], p[i + 1], RW[k] / 2 + 8) for k, ps in (('svc', svc), ('res', res), ('main', main)) for p in ps for i in range(len(p) - 1)]
+def off_road(x, y, need):
+    for _ in range(4):
+        moved = False
+        for (ax, ay), (bx, by), hw in SEGS:
+            dx, dy = bx - ax, by - ay; l2 = dx * dx + dy * dy or 1e-9
+            t = max(0, min(1, ((x - ax) * dx + (y - ay) * dy) / l2)); px, py = ax + dx * t, ay + dy * t
+            d = math.hypot(x - px, y - py); m = hw + need
+            if d < m:
+                nx, ny = ((x - px) / d, (y - py) / d) if d > .1 else (-dy / math.sqrt(l2), dx / math.sqrt(l2))
+                x, y = px + nx * m, py + ny * m; moved = True
+        if not moved: break
+    return x, y
+def on_road(x, y, extra=0):
+    for (ax, ay), (bx, by), hw in SEGS:
+        dx, dy = bx - ax, by - ay; l2 = dx * dx + dy * dy or 1e-9
+        t = max(0, min(1, ((x - ax) * dx + (y - ay) * dy) / l2))
+        if math.hypot(x - ax - dx * t, y - ay - dy * t) < hw + extra: return True
+    return False
+
+# ---------- trees ----------
+def pine(x, y, h):
+    c = rnd.choice(PINE); w = h * .56
+    s = f'<ellipse cx="{x+w*.25:.1f}" cy="{y+1:.1f}" rx="{w*.6:.1f}" ry="{w*.13:.1f}" fill="{SHADOW}" opacity=".5"/><rect x="{x-1.6:.1f}" y="{y-h*.18:.1f}" width="3.2" height="{h*.18:.1f}" fill="{TRUNK}"/>'
+    for i, (t, b, ww) in enumerate([(0, .42, .55), (.25, .7, .8), (.5, .95, 1)]):
+        yt, yb, hw = y - h + t * h * .85, y - h + b * h * .85, w * ww / 2
+        s += f'<path d="M{x:.1f} {yt:.1f}L{x+hw:.1f} {yb:.1f}H{x-hw:.1f}z" fill="{c}"/>'
+        s += f'<path d="M{x:.1f} {yt:.1f}L{x+hw*.55:.1f} {yt+(yb-yt)*.55:.1f}q{-hw*.25:.1f} {-3:.1f} {-hw*.45:.1f} 1q{-hw*.3:.1f} {-4:.1f} {-hw*.65:.1f} 0L{x-hw*.55:.1f} {yt+(yb-yt)*.55:.1f}z" fill="#fff"/>' if i == 0 else \
+             f'<path d="M{x-hw:.1f} {yb:.1f}q{hw*.5:.1f} {-5:.1f} {hw:.1f} -1q{hw*.5:.1f} {-4:.1f} {hw:.1f} 1" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/>'
+    return s
+def bare(x, y, h):
+    s = f'<ellipse cx="{x+4:.1f}" cy="{y+1:.1f}" rx="{h*.25:.1f}" ry="{h*.05:.1f}" fill="{SHADOW}" opacity=".45"/>'
+    s += f'<path d="M{x:.1f} {y:.1f}V{y-h*.55:.1f}M{x:.1f} {y-h*.35:.1f}L{x-h*.22:.1f} {y-h*.72:.1f}M{x:.1f} {y-h*.45:.1f}L{x+h*.2:.1f} {y-h*.82:.1f}M{x:.1f} {y-h*.55:.1f}L{x-h*.04:.1f} {y-h*.95:.1f}M{x-h*.12:.1f} {y-h*.55:.1f}l{-h*.14:.1f} {-h*.06:.1f}M{x+h*.11:.1f} {y-h*.63:.1f}l{h*.14:.1f} {-h*.04:.1f}" stroke="{TRUNK}" stroke-width="{max(2.2, h*.06):.1f}" stroke-linecap="round" fill="none"/>'
+    s += f'<path d="M{x-h*.24:.1f} {y-h*.73:.1f}l{h*.06:.1f} {h*.02:.1f}M{x+h*.18:.1f} {y-h*.83:.1f}l{h*.06:.1f} {h*.01:.1f}M{x-h*.06:.1f} {y-h*.96:.1f}l{h*.05:.1f} 0" stroke="#fff" stroke-width="{max(2.4, h*.06):.1f}" stroke-linecap="round"/>'
+    return s
+TREES = []
+def tree(x, y, h, kind):
+    if inview(x, y) and not on_road(x, y, 6): TREES.append((x, y)); sprites.append((y, (kind, x, y, h)))
+# forests: just a few trees each, placed on a coarse lattice inside the polygon
+for f in L.get('forest', []) + L.get('scrub', []):
+    p = pairs(f); pts = scatter(p, 95, 22)
+    xs = [q[0] for q in p]; ys = [q[1] for q in p]; want = max(3, min(7, int(area(p) ** .5 / 45))); tries = 0
+    while len(pts) < want and tries < 4000:   # narrow woods: rejection-sample a few spots inside
+        tries += 1; x, y = rnd.uniform(min(xs), max(xs)), rnd.uniform(min(ys), max(ys))
+        if pip(x, y, p) and inview(x, y) and all(math.hypot(x - a, y - b) > 34 for a, b in pts): pts.append((x, y))
+    for x, y in pts: tree(x, y, rnd.uniform(48, 62), 'pine')
+for s in streams:
+    for x, y, a in along(s, 95):
+        if rnd.random() < .7:
+            side = rnd.choice((-1, 1)); tree(x - math.sin(a) * 32 * side, y + math.cos(a) * 32 * side, rnd.uniform(38, 48), 'bare')
+for f in L.get('garden', []) + L.get('orchard', []):
+    for x, y in scatter(pairs(f), 70, 14):
+        if rnd.random() < .5: tree(x, y, rnd.uniform(36, 46), rnd.choice(('bare', 'bare', 'pine')))
+for a in H.get('track', []):
+    for x, y, ang in along(chaikin(pairs(a), 2), 140):
+        if rnd.random() < .4: tree(x - math.sin(ang) * 18, y + math.cos(ang) * 18, rnd.uniform(36, 46), 'bare')
+
+# little groves out in the open snow
+for _ in range(40):
+    cx_, cy_ = rnd.uniform(X0 + 80, X0 + VW - 80), rnd.uniform(Y0 + 360, Y0 + VH - 120)
+    if any(math.hypot(cx_ - b[1], cy_ - b[2]) < 180 for b in D['b']) or on_road(cx_, cy_, 60): continue
+    if any(math.hypot(cx_ - a, cy_ - b) < 150 for a, b in TREES): continue
+    for _ in range(rnd.randint(2, 4)):
+        tree(cx_ + rnd.uniform(-45, 45), cy_ + rnd.uniform(-25, 25), rnd.uniform(44, 58), 'pine' if rnd.random() < .6 else 'bare')
+
+# ---------- houses with snowy roofs ----------
+def snowroof(pts, eave):
+    """Snow-covered roof: coloured eave strip, white snow body, soft drips."""
+    xs = [p[0] for p in pts]; base = max(p[1] for p in pts); l, r = min(xs), max(xs)
+    s = f'<path d="{d_of(pts, True)}" fill="{eave}"/>'
+    snow = [(x, y if y < base else base - 3.5) for x, y in pts]
+    s += f'<path d="{d_of(snow, True)}" fill="#fff"/>'
+    drips = ''.join(f'<path d="M{l+(r-l)*t-2.2:.1f} {base-4:.1f}v{2+(i%3)*1.6:.1f}a2.2 2.2 0 0 0 4.4 0v{-2-(i%3)*1.6:.1f}z" fill="#fff"/>' for i, t in enumerate((.18, .42, .66, .86)))
+    return s + drips
+def window(x, y, w, h):
+    lit = rnd.random() < .7
+    return (f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="1" fill="{WIN_LIT if lit else WIN_DARK}"/>'
+            f'<path d="M{x+w/2:.1f} {y:.1f}v{h:.1f}M{x:.1f} {y+h/2:.1f}h{w:.1f}" stroke="{"#e8a83a" if lit else "#2a3644"}" stroke-width="1.2"/>'
+            f'<rect x="{x-1:.1f}" y="{y+h-1:.1f}" width="{w+2:.1f}" height="2.6" rx="1.2" fill="#fff"/>')
+def smoke(x, y):
+    return ''.join(f'<circle cx="{x+i*4+math.sin(i)*3:.1f}" cy="{y-8-i*9:.1f}" r="{3.4+i*1.6:.1f}" fill="#dbe6f0" opacity="{.95-i*.2:.2f}"/>' for i in range(4))
+def house(x, y, w, style):
+    wall, eave = rnd.choice(WALLS), rnd.choice(EAVES); h = w * .72
+    s = f'<ellipse cx="{x+w*.15:.1f}" cy="{y+1.5:.1f}" rx="{w*.75:.1f}" ry="{w*.13:.1f}" fill="{SHADOW}" opacity=".55"/>'
+    if style == 0:
+        cx_ = x + w * .22
+        s += f'<rect x="{cx_-2.6:.1f}" y="{y-h-w*.55:.1f}" width="5.2" height="{w*.3:.1f}" fill="#9a5a45"/>' + smoke(cx_, y - h - w * .55)
+        s += f'<rect x="{x-w/2:.1f}" y="{y-h:.1f}" width="{w:.1f}" height="{h:.1f}" fill="{wall}"/>'
+        s += snowroof([(x - w / 2 - 3, y - h + 1), (x, y - h - w * .6), (x + w / 2 + 3, y - h + 1)], eave)
+        s += window(x - w * .34, y - h * .72, w * .24, w * .24) + f'<path d="M{x+w*.08:.1f} {y:.1f}v{-h*.6:.1f}h{w*.22:.1f}v{h*.6:.1f}z" fill="{eave}"/>'
+    elif style == 1:
+        W = w * 1.4
+        s += f'<rect x="{x+W*.25-2.6:.1f}" y="{y-h-w*.5:.1f}" width="5.2" height="{w*.3:.1f}" fill="#9a5a45"/>' + smoke(x + W * .25, y - h - w * .5)
+        s += f'<rect x="{x-W/2:.1f}" y="{y-h:.1f}" width="{W:.1f}" height="{h:.1f}" fill="{wall}"/>'
+        s += snowroof([(x - W / 2 - 3, y - h + 1), (x - W / 2 + w * .3, y - h - w * .45), (x + W / 2 - w * .3, y - h - w * .45), (x + W / 2 + 3, y - h + 1)], eave)
+        s += ''.join(window(x - W / 2 + W * (.12 + i * .3), y - h * .7, w * .22, w * .24) for i in range(3))
+    else:
+        h = w * 1.08
+        s += f'<rect x="{x-w/2:.1f}" y="{y-h:.1f}" width="{w:.1f}" height="{h:.1f}" fill="{wall}"/>'
+        s += snowroof([(x - w / 2 - 3, y - h + 1), (x - w / 2 + w * .18, y - h - w * .34), (x + w / 2 - w * .18, y - h - w * .34), (x + w / 2 + 3, y - h + 1)], eave)
+        s += ''.join(window(x + dx * w, y - h + dy * h, w * .22, w * .2) for dx in (-.36, .12) for dy in (.18, .56))
+    s += f'<path d="M{x-w*.75:.1f} {y+1:.1f}q{w*.4:.1f} {-6:.1f} {w*.75:.1f} -1q{w*.35:.1f} {-5:.1f} {w*.75:.1f} 1z" fill="#fff"/>'
+    return s
+def shed(x, y, w):
+    return (f'<ellipse cx="{x+w*.1:.1f}" cy="{y+1:.1f}" rx="{w*.6:.1f}" ry="{w*.1:.1f}" fill="{SHADOW}" opacity=".5"/><rect x="{x-w/2:.1f}" y="{y-w*.45:.1f}" width="{w:.1f}" height="{w*.45:.1f}" fill="#c9b69c"/>'
+            f'<path d="M{x-w*.2:.1f} {y:.1f}v{-w*.3:.1f}h{w*.4:.1f}v{w*.3:.1f}z" fill="#9a7a5a"/>'
+            + snowroof([(x - w / 2 - 2, y - w * .45 + 1), (x - w / 2 + 3, y - w * .66), (x + w / 2 - 3, y - w * .66), (x + w / 2 + 2, y - w * .45 + 1)], '#7d6a58'))
+
+# ---------- landmarks (snowy versions) ----------
+POI = {p[1]: (p[3], p[4]) for p in D['poi']}
+def church(x, y):
+    return (f'<ellipse cx="{x+8:.1f}" cy="{y+1.5:.1f}" rx="36" ry="5" fill="{SHADOW}" opacity=".55"/>'
+            f'<rect x="{x-4:.1f}" y="{y-26:.1f}" width="36" height="26" fill="#f6e7c4"/>' + snowroof([(x - 7, y - 25), (x + 2, y - 38), (x + 27, y - 38), (x + 35, y - 25)], '#b4473a')
+            + ''.join(f'<path d="M{x+3+i*9.5:.1f} {y-8:.1f}v-9a2.4 2.4 0 0 1 4.8 0v9z" fill="{WIN_LIT}"/>' for i in range(3))
+            + f'<rect x="{x-21:.1f}" y="{y-56:.1f}" width="19" height="56" fill="#fbf3dc"/><rect x="{x-11.5:.1f}" y="{y-56:.1f}" width="9.5" height="56" fill="{SHADOW}" opacity=".25"/>'
+            + snowroof([(x - 23, y - 55), (x - 11.5, y - 86), (x, y - 55)], '#1f5f45')
+            + f'<path d="M{x-11.5:.1f} {y-86:.1f}v-10M{x-15.5:.1f} {y-92:.1f}h8" stroke="#d9a520" stroke-width="2.4"/>'
+            f'<circle cx="{x-11.5:.1f}" cy="{y-44:.1f}" r="4.5" fill="#fff" stroke="{INK}" stroke-width="1.4"/><path d="M{x-11.5:.1f} {y-44:.1f}v-3M{x-11.5:.1f} {y-44:.1f}h2.4" stroke="{INK}" stroke-width="1"/>'
+            f'<path d="M{x-15:.1f} {y:.1f}v-13a3.5 3.5 0 0 1 7 0v13z" fill="#7a4f36"/>')
+def townhall(x, y):
+    return (f'<ellipse cx="{x+6:.1f}" cy="{y+1.5:.1f}" rx="30" ry="4.5" fill="{SHADOW}" opacity=".55"/>'
+            f'<rect x="{x-23:.1f}" y="{y-31:.1f}" width="46" height="31" fill="#f6d7a7"/>' + snowroof([(x - 26, y - 30), (x - 18, y - 42), (x + 18, y - 42), (x + 26, y - 30)], '#b4473a')
+            + ''.join(window(x - 18 + i * 10.5, y - 25, 5.5, 7) for i in range(4))
+            + f'<path d="M{x-4:.1f} {y:.1f}v-11h8v11z" fill="#7a4f36"/><path d="M{x:.1f} {y-42:.1f}v-17" stroke="{INK}" stroke-width="1.5"/>'
+            f'<path d="M{x:.1f} {y-59:.1f}h12v3h-12z" fill="#fff"/><path d="M{x:.1f} {y-56:.1f}h12v3h-12z" fill="#d23b33"/><path d="M{x:.1f} {y-59:.1f}l6 3-6 3z" fill="#2c5aa0"/>')
+def firestation(x, y):
+    return (f'<ellipse cx="{x+4:.1f}" cy="{y+1.5:.1f}" rx="28" ry="4.5" fill="{SHADOW}" opacity=".55"/>'
+            f'<rect x="{x-21:.1f}" y="{y-23:.1f}" width="34" height="23" fill="#f4e2b8"/>' + snowroof([(x - 24, y - 22), (x - 4, y - 36), (x + 16, y - 22)], '#8c3b32')
+            + f'<path d="M{x-15:.1f} {y:.1f}v-14a6.5 6.5 0 0 1 13 0v14z" fill="#d23b33"/><path d="M{x-15:.1f} {y-8:.1f}h13M{x-15:.1f} {y-4:.1f}h13" stroke="#a52d27" stroke-width="1.1"/>'
+            f'<rect x="{x+13:.1f}" y="{y-47:.1f}" width="11" height="47" fill="#f2b8a0"/>' + snowroof([(x + 11, y - 46), (x + 18.5, y - 58), (x + 26, y - 46)], '#d23b33')
+            + window(x + 16, y - 40, 5, 6))
+def sokolovna(x, y):
+    return (f'<ellipse cx="{x+6:.1f}" cy="{y+1.5:.1f}" rx="38" ry="5" fill="{SHADOW}" opacity=".55"/>'
+            f'<rect x="{x-29:.1f}" y="{y-27:.1f}" width="58" height="27" fill="#f4e2b8"/>'
+            f'<path d="M{x-32:.1f} {y-26:.1f}Q{x:.1f} {y-52:.1f} {x+32:.1f} {y-26:.1f}z" fill="#2f6b5a"/><path d="M{x-29:.1f} {y-29.5:.1f}Q{x:.1f} {y-53:.1f} {x+29:.1f} {y-29.5:.1f}z" fill="#fff"/>'
+            + ''.join(f'<path d="M{x-23+i*11.2:.1f} {y-8:.1f}v-10a2.6 2.6 0 0 1 5.2 0v10z" fill="{WIN_LIT}"/>' for i in range(5))
+            + f'<rect x="{x-13:.1f}" y="{y-46:.1f}" width="26" height="8" rx="2" fill="#d23b33"/><text x="{x:.1f}" y="{y-39.8:.1f}" font-size="6.2" text-anchor="middle" fill="#fff" font-family="Fredoka,Nunito,sans-serif" font-weight="700">SOKOL</text>')
+def halt(x, y):
+    return (f'<rect x="{x-18:.1f}" y="{y-4:.1f}" width="36" height="4" fill="#c9c2b8"/><rect x="{x-11:.1f}" y="{y-19:.1f}" width="2.2" height="15" fill="{INK}"/><rect x="{x+9:.1f}" y="{y-19:.1f}" width="2.2" height="15" fill="{INK}"/>'
+            + snowroof([(x - 16, y - 18), (x - 7, y - 26), (x + 16, y - 26), (x + 16, y - 18)], '#2f6b5a')
+            + f'<rect x="{x-7:.1f}" y="{y-37:.1f}" width="16" height="8" rx="1.5" fill="#fff" stroke="{INK}" stroke-width=".8"/><text x="{x+1:.1f}" y="{y-31.2:.1f}" font-size="5.6" text-anchor="middle" fill="{INK}" font-family="Fredoka,Nunito,sans-serif" font-weight="700">Omice</text>')
+def train(x, y):
+    s = ''
+    for i, c in enumerate(['#d23b33', '#f2c94c', '#f2c94c']):
+        cx = x - 38 + i * 26
+        s += (f'<rect x="{cx:.1f}" y="{y-17:.1f}" width="24" height="15" rx="3" fill="{c}"/><rect x="{cx-.5:.1f}" y="{y-19:.1f}" width="25" height="4" rx="2" fill="#fff"/>'
+              + ''.join(f'<rect x="{cx+3+j*6.8:.1f}" y="{y-13:.1f}" width="4.2" height="5" rx="1" fill="{WIN_LIT}"/>' for j in range(3))
+              + f'<circle cx="{cx+5:.1f}" cy="{y-1.5:.1f}" r="2.5" fill="{INK}"/><circle cx="{cx+19:.1f}" cy="{y-1.5:.1f}" r="2.5" fill="{INK}"/>')
+    return s
+def kiosk(x, y):
+    return (f'<rect x="{x-10:.1f}" y="{y-13:.1f}" width="20" height="13" fill="#f6d7a7"/>' + snowroof([(x - 13, y - 12), (x - 9, y - 19), (x + 9, y - 19), (x + 13, y - 12)], '#d23b33')
+            + window(x - 6, y - 10, 12, 5) + f'<path d="M{x+17:.1f} {y:.1f}v-9" stroke="{INK}" stroke-width="1.2"/><circle cx="{x+17:.1f}" cy="{y-11:.1f}" r="3" fill="#d23b33"/><text x="{x+17:.1f}" y="{y-9.6:.1f}" font-size="4" text-anchor="middle" fill="#fff" font-weight="700" font-family="Nunito,sans-serif">☕</text>')
+def playground(x, y):
+    return (f'<path d="M{x-11:.1f} {y:.1f}L{x-7:.1f} {y-15:.1f}L{x-3:.1f} {y:.1f}M{x+6:.1f} {y:.1f}L{x+10:.1f} {y-15:.1f}L{x+14:.1f} {y:.1f}M{x-8:.1f} {y-15:.1f}h19" stroke="#d23b33" stroke-width="2" fill="none"/>'
+            f'<path d="M{x-8:.1f} {y-16.5:.1f}h19" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><path d="M{x:.1f} {y-15:.1f}v10M{x+4:.1f} {y-15:.1f}v10" stroke="{INK}" stroke-width=".8"/><rect x="{x-1:.1f}" y="{y-5:.1f}" width="6" height="1.8" fill="#2c5aa0"/>')
+LANDMARKS = [('Kostel sv. Jakuba', church, (0, 16)), ('Obecní úřad', townhall, (-95, -10)), ('Hasičská zbrojnice', firestation, (6, 14)),
+             ('Sokolovna', sokolovna, (0, 16)), ('Zastávka Omice', halt, (24, -4)), ('Občerstvení U přejezdu', kiosk, (-6, 12)),
+             ('Dětské hřiště', playground, (92, 46))]
+LK = 2.3
+lm_pts = []
+for name, fn, (dx, dy) in LANDMARKS:
+    x, y = POI[name]; x += dx; y += dy
+    add(y, scaled(x, y, LK, fn(x, y))); lm_pts.append((x, y))
+sx, sy = POI['Zastávka Omice']
+best = min(((math.hypot(px - sx, py - sy), px, py) for r in rail for px, py in r))
+tx_, ty_ = best[1] + 80, best[2] + 12
+add(ty_, scaled(tx_, ty_, LK, train(tx_, ty_)))
+
+# houses: footprints grouped on a coarse grid, then nudged off the (now wide) roads
+cells = {}
+for b in D['b']:
+    a = pairs(b[1:]); cx = sum(p[0] for p in a) / len(a); cy = sum(p[1] for p in a) / len(a)
+    if b[0] == 'church' or not inview(cx, cy, 40): continue
+    A = area(a); k = (int(cx // 64), int(cy // 64))
+    c = cells.setdefault(k, [0, 0, 0, 0, 0]); c[0] += cx * A; c[1] += cy * A; c[2] += A; c[3] += 1; c[4] += (b[0] == 'barn')
+placed = []
+for k, (sx_, sy_, A, n, barns) in sorted(cells.items(), key=lambda kv: -kv[1][2]):
+    x, y = sx_ / A, sy_ / A
+    if any(math.hypot(x - lx, y - ly) < 80 for lx, ly in lm_pts): continue
+    w = max(32, min(44, 22 + A ** .5 * .45))
+    x, y = off_road(x, y, w * .45)
+    if any(math.hypot(x - px, y - py) < w * .9 for px, py in placed): continue
+    placed.append((x, y))
+    add(y + 4, shed(x, y + 4, min(48, 28 + A ** .5 * .4)) if barns == n else house(x, y + 4, w, rnd.choice([0, 0, 1, 2])))
+
+# ---------- winter fun: skaters, snowman, snowplough, sledging ----------
+def skater(x, y, c, flip=1):
+    return (f'<g transform="translate({x:.1f} {y:.1f}) scale({flip} 1)"><ellipse cx="2" cy="1" rx="9" ry="1.6" fill="{SHADOW}" opacity=".5"/>'
+            f'<path d="M-2 0l3-10M4 0l-1-10" stroke="{INK}" stroke-width="2.2" stroke-linecap="round"/><path d="M-5 0h6M2 0h6" stroke="#9fb0c0" stroke-width="1.2"/>'
+            f'<path d="M-3-10h8l-1-11h-6z" fill="{c}"/><path d="M-2-18l-7 5M4-18l7-3" stroke="{c}" stroke-width="2.6" stroke-linecap="round"/>'
+            f'<circle cx="1" cy="-24" r="3.8" fill="#f2c9a8"/><path d="M-3-25a4 4 0 0 1 8 0z" fill="#d23b33"/><circle cx="1" cy="-29.5" r="1.6" fill="#fff"/>'
+            f'<path d="M-2-20h7" stroke="#fff" stroke-width="2"/></g>')
+def snowman(x, y):
+    return (f'<ellipse cx="{x+5:.1f}" cy="{y+1:.1f}" rx="13" ry="2.4" fill="{SHADOW}" opacity=".6"/><circle cx="{x:.1f}" cy="{y-9:.1f}" r="10" fill="#fff" stroke="#d3e2ef" stroke-width="1.2"/>'
+            f'<circle cx="{x:.1f}" cy="{y-24:.1f}" r="7" fill="#fff" stroke="#d3e2ef" stroke-width="1.2"/><path d="M{x:.1f} {y-24:.1f}l7 1.5-7 1.5z" fill="#f08a3a"/>'
+            f'<circle cx="{x-2.5:.1f}" cy="{y-26:.1f}" r="1" fill="{INK}"/><circle cx="{x+2.2:.1f}" cy="{y-26.5:.1f}" r="1" fill="{INK}"/><path d="M{x-6:.1f} {y-30:.1f}h12l-2-8h-8z" fill="{INK}"/>'
+            f'<path d="M{x-6:.1f} {y-18.5:.1f}h12" stroke="#d23b33" stroke-width="3" stroke-linecap="round"/><path d="M{x+4:.1f} {y-18:.1f}l2 7" stroke="#d23b33" stroke-width="3" stroke-linecap="round"/>'
+            f'<path d="M{x-9:.1f} {y-14:.1f}l-9-7M{x+9:.1f} {y-14:.1f}l8-8" stroke="{TRUNK}" stroke-width="1.6" stroke-linecap="round"/><circle cx="{x:.1f}" cy="{y-11:.1f}" r="1.2" fill="{INK}"/><circle cx="{x:.1f}" cy="{y-6:.1f}" r="1.2" fill="{INK}"/>')
+def plough(x, y):
+    return (f'<ellipse cx="{x:.1f}" cy="{y+1:.1f}" rx="20" ry="2.4" fill="{SHADOW}" opacity=".6"/><path d="M{x-20:.1f} {y-2:.1f}l6-12h4v14z" fill="#9fb0c0"/>'
+            f'<rect x="{x-10:.1f}" y="{y-16:.1f}" width="28" height="13" rx="2.5" fill="#f2a33a"/><rect x="{x+4:.1f}" y="{y-26:.1f}" width="13" height="11" rx="2" fill="#f2a33a"/>'
+            f'<rect x="{x+6.5:.1f}" y="{y-24:.1f}" width="8" height="6" rx="1" fill="#cfe7f5"/><rect x="{x+8:.1f}" y="{y-29:.1f}" width="5" height="3" rx="1" fill="#d23b33"/>'
+            f'<circle cx="{x-4:.1f}" cy="{y-2:.1f}" r="4" fill="{INK}"/><circle cx="{x+12:.1f}" cy="{y-2:.1f}" r="4" fill="{INK}"/><path d="M{x-24:.1f} {y-1:.1f}q-4-6 2-10" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/>')
+def sledder(x, y, c):
+    return (f'<g transform="translate({x:.1f} {y:.1f}) rotate(14)"><path d="M-12 0h22q4 0 5-4" stroke="#7a4f36" stroke-width="2.2" fill="none"/><rect x="-11" y="-4" width="20" height="3" fill="#b4473a"/>'
+            f'<path d="M-6-4v-9h8l3 9z" fill="{c}"/><circle cx="-2" cy="-17" r="3.6" fill="#f2c9a8"/><path d="M-6-18a4 4 0 0 1 8 0z" fill="#2c5aa0"/><path d="M2-11l7 4" stroke="{c}" stroke-width="2.4" stroke-linecap="round"/></g>')
+px, py = POI['Velký rybník']
+for i, (dx, dy, c, fl) in enumerate([(-38, -8, '#d23b33', 1), (6, 14, '#2c5aa0', -1), (34, -20, '#2f8f6a', 1)]):
+    add(py + dy, scaled(px + dx, py + dy, 2.0, skater(px + dx, py + dy, c, fl)))
+flat.append(f'<path d="M{px-70:.1f} {py+2:.1f}q30-26 70-6t60-8" fill="none" stroke="#fff" stroke-width="2.5" stroke-dasharray="6 6" opacity=".9"/>')
+sx2, sy2 = POI['Kostel sv. Jakuba']
+for cand in [(sx2 - 40, sy2 + 120), (sx2 - 70, sy2 + 150), (sx2 + 60, sy2 + 140)]:
+    if not on_road(*cand, 30): add(cand[1], scaled(cand[0], cand[1], 2.2, snowman(*cand))); break
+mpts = sorted([(x, y) for m in main for x, y in m if inview(x, y, -250)], key=lambda p: p[1])
+x, y = mpts[int(len(mpts) * .35)]; add(y + 6, scaled(x, y + 6, 2.1, plough(x, y + 6)))
+
+# ---------- render sprites ----------
+out_sprites = []
+for y, s in sorted(sprites, key=lambda t: t[0]):
+    if isinstance(s, tuple):
+        kind, x, yy, h = s
+        out_sprites.append(pine(x, yy, h) if kind == 'pine' else bare(x, yy, h))
+    else: out_sprites.append(s)
+
+# ---------- snowy hills band, sky, snowfall ----------
+def hills(ridge, amp, n, col, seed, bottom):
+    r = random.Random(seed); pts = []; x = X0 - 80
+    while x < X0 + VW + 160:
+        pts.append((x, ridge - r.uniform(.3, 1) * amp)); x += VW / n * r.uniform(.75, 1.25)
+    pts.append((X0 + VW + 200, ridge - .6 * amp))
+    d = f'M{pts[0][0]:.0f} {bottom}L{pts[0][0]:.0f} {pts[0][1]:.0f}'
+    for (ax, ay), (bx, by) in zip(pts, pts[1:]): d += f'Q{ax:.0f} {ay:.0f} {(ax+bx)/2:.0f} {(ay+by)/2:.0f}'
+    return f'<path d="{d}L{pts[-1][0]:.0f} {pts[-1][1]:.0f}L{pts[-1][0]:.0f} {bottom}z" fill="{col}"/>'
+def hill_band():
+    top, edge = Y0, Y0 + 260
+    wave = f'M{X0-80} {edge}'
+    for i in range(12):
+        x1 = X0 - 80 + (i + .5) * (VW + 160) / 12; x2 = X0 - 80 + (i + 1) * (VW + 160) / 12
+        wave += f'Q{x1:.0f} {edge + (30 if i % 2 else -12)} {x2:.0f} {edge}'
+    s = f'<clipPath id="hb"><path d="{wave}V{top-60}H{X0-80}z"/></clipPath><g clip-path="url(#hb)">'
+    s += f'<rect x="{X0-80}" y="{top-60}" width="{VW+160}" height="420" fill="{SKY}"/>'
+    s += hills(top + 125, 95, 4, '#dfeaf4', 3, edge + 60) + hills(top + 180, 80, 6, '#edf3f9', 5, edge + 60) + hills(top + 232, 50, 9, '#ffffff', 8, edge + 60)
+    r = random.Random(4)
+    for i in range(22):
+        x = X0 + r.uniform(0, VW); y = top + 200 + r.uniform(0, 55)
+        if X0 + 1080 < x < X0 + 1400: continue
+        s += pine(x, y, r.uniform(48, 64))
+    # sledging slope with two sledders and a snowman at the top
+    s += f'<path d="M{X0+1110} {top+170}q120 40 260 75" fill="none" stroke="#d3e2ef" stroke-width="5" stroke-dasharray="2 9" stroke-linecap="round"/>'
+    s += scaled(X0 + 1200, top + 196, 2.2, sledder(X0 + 1200, top + 196, '#d23b33')) + scaled(X0 + 1320, top + 228, 2.2, sledder(X0 + 1320, top + 228, '#2f8f6a'))
+    s += scaled(X0 + 1110, top + 168, 2.0, snowman(X0 + 1110, top + 168))
+    s += '</g>' + f'<path d="{wave}" fill="none" stroke="#fff" stroke-width="8"/>'
+    return s
+def cloud(x, y, s):
+    return f'<g transform="translate({x} {y}) scale({s})"><path d="M-30 12a12 12 0 0 1 6-20a16 16 0 0 1 30-6a12 12 0 0 1 22 8a10 10 0 0 1 2 18z" fill="#fff"/><path d="M-30 12h60" stroke="#d3e2ef" stroke-width="2"/></g>'
+def birds(x, y):
+    return ''.join(f'<path d="M{x+dx} {y+dy}q5-5 10 0q5-5 10 0" fill="none" stroke="{INK}" stroke-width="2.4" stroke-linecap="round"/>' for dx, dy in [(0, 0), (28, -12), (52, 4), (22, 16)])
+r = random.Random(77)
+flakes = ''.join(f'<circle cx="{X0+r.uniform(0, VW):.0f}" cy="{Y0+r.uniform(0, VH):.0f}" r="{r.choice((2.2, 3, 3.8, 4.6)):.1f}" fill="#fff" stroke="#b7cde0" stroke-width=".8"/>' for _ in range(420))
+def flake_icon(x, y, s):
+    arms = ''.join(f'<path d="M0 0V-12M0-8l-3-3M0-8l3-3" transform="rotate({a})"/>' for a in range(0, 360, 60))
+    return f'<g transform="translate({x} {y}) scale({s})" stroke="#fff" stroke-width="2" stroke-linecap="round" fill="none">{arms}</g>'
+def title(x, y):
+    return (f'<g transform="translate({x} {y})"><path d="M-160 0h320l-20 32 20 32h-320l20-32z" fill="{SHADOW}" transform="translate(0 7)" opacity=".7"/>'
+            f'<path d="M-160 0h320l-20 32 20 32h-320l20-32z" fill="#fff"/><path d="M-126 8h252v48h-252z" fill="#c8373a"/>'
+            f'<path d="M-126 8h252v8q-20 6-40 0t-40 2t-40-2t-40 2t-40-2t-52 2z" fill="#fff"/>'
+            f'<text y="47" text-anchor="middle" font-size="38" fill="#fff" font-family="Fredoka,Nunito,sans-serif" font-weight="700" letter-spacing="3">OMICE</text>'
+            f'{flake_icon(-104, 34, .9)}{flake_icon(104, 34, .9)}</g>')
+
+svg = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="{X0} {Y0} {VW} {VH}" width="{VW*PX:.0f}" height="{VH*PX:.0f}">
+<defs>
+<style>@import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@700&amp;display=swap');</style>
+<pattern id="fur" width="26" height="26" patternUnits="userSpaceOnUse"><rect width="26" height="5" y="10" fill="{FURROW}"/></pattern>
+<filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" seed="7"/><feColorMatrix values="0 0 0 0 .55  0 0 0 0 .65  0 0 0 0 .8  0 0 0 .5 0"/></filter>
+<clipPath id="frame"><rect x="{X0}" y="{Y0}" width="{VW}" height="{VH}"/></clipPath>
+</defs>
+<g clip-path="url(#frame)">
+<rect x="{X0}" y="{Y0}" width="{VW}" height="{VH}" fill="{SNOW}"/>
+{''.join(flat)}
+{''.join(out_sprites)}
+{hill_band()}
+{cloud(X0+150, Y0+65, 2.3)}{cloud(X0+700, Y0+40, 1.6)}{cloud(X0+1500, Y0+70, 2)}
+{birds(X0+930, Y0+90)}
+{flakes}
+<g transform="translate({X0+1390} {Y0+2240}) scale(1.3)">{title(0, 0)}</g>
+<rect x="{X0}" y="{Y0}" width="{VW}" height="{VH}" filter="url(#grain)" opacity=".14"/>
+</g>
+</svg>'''
+(ROOT / 'art').mkdir(exist_ok=True)
+(ROOT / 'art' / 'omice-map-winter.svg').write_text(svg)
+print('sprites', len(sprites), 'houses', len(placed), 'bytes', len(svg))
