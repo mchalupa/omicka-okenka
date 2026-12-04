@@ -5,7 +5,7 @@ Differences from draw_map.py: forests become a few big snowy pines, roads are
 drawn far wider than real (houses are pushed off them), sprites are bigger, and
 everything is in snow: white roofs, lit windows, chimney smoke, frozen ponds.
 """
-import json, math, pathlib, random
+import json, math, pathlib, random, re
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 D = json.loads((ROOT / 'data.json').read_text())
@@ -83,10 +83,19 @@ def along(p, every):
         carry = t - L
     return out
 def area(a): return abs(sum(a[i - 1][0] * a[i][1] - a[i][0] * a[i - 1][1] for i in range(len(a)))) / 2
-def scaled(x, y, k, svg): return f'<g transform="translate({x:.1f} {y:.1f}) scale({k}) translate({-x:.1f} {-y:.1f})">{svg}</g>'
+class Scaled(str):
+    """a sprite drawn k times its size about its base point; on the zoomed-in layer it is drawn about half that"""
+def scaled(x, y, k, svg):
+    s = Scaled(f'<g transform="translate({x:.1f} {y:.1f}) scale({k}) translate({-x:.1f} {-y:.1f})">{svg}</g>')
+    s.detail = f'<g transform="translate({x:.1f} {y:.1f}) scale({max(.8, k * .5):.2f}) translate({-x:.1f} {-y:.1f})">{svg}</g>' if k > 1.01 else None
+    return s
 
 flat, sprites = [], []
-def add(y, svg): sprites.append((y, svg))
+TAG = {}   # id(sprite entry) -> 'o' (overview only) or 'd' (zoomed-in detail only); untagged sprites are in both
+def add(y, svg):
+    if isinstance(svg, Scaled) and svg.detail:
+        o, d = (y, str(svg)), (y, svg.detail); sprites.extend((o, d)); TAG[id(o)] = 'o'; TAG[id(d)] = 'd'
+    else: sprites.append((y, svg))
 L, H = D['land'], D['hw']
 
 # ---------- ground: snowy fields with faint furrows, no forest fill ----------
@@ -145,10 +154,14 @@ svc += [w for i, w in enumerate(res) if i in THIN_RES]; res = [w for i, w in enu
 THIN_MAIN = {6}  # the road looping round the sports ground (E9-F10): residential width, so the pitches fit between
 res += [w for i, w in enumerate(main) if i in THIN_MAIN]; main = [w for i, w in enumerate(main) if i not in THIN_MAIN]
 RW = {'svc': 12, 'res': 26, 'main': 38}
-flat.append(lines(svc, f'stroke="{ROAD_EDGE}" stroke-width="{RW["svc"]+10}"') + lines(res, f'stroke="{ROAD_EDGE}" stroke-width="{RW["res"]+14}"') + lines(main, f'stroke="{ROAD_EDGE}" stroke-width="{RW["main"]+16}"'))
-flat.append(lines(svc + res + main, f'stroke="{SNOW_SH}" stroke-width="0"'))
-flat.append(lines(svc, f'stroke="{ROAD}" stroke-width="{RW["svc"]}"') + lines(res, f'stroke="{ROAD}" stroke-width="{RW["res"]}"') + lines(main, f'stroke="{ROAD}" stroke-width="{RW["main"]}"'))
+def road_layer(rw, edge):
+    return (lines(svc, f'stroke="{ROAD_EDGE}" stroke-width="{rw["svc"]+edge[0]}"') + lines(res, f'stroke="{ROAD_EDGE}" stroke-width="{rw["res"]+edge[1]}"') + lines(main, f'stroke="{ROAD_EDGE}" stroke-width="{rw["main"]+edge[2]}"')
+            + lines(svc + res + main, f'stroke="{SNOW_SH}" stroke-width="0"')
+            + lines(svc, f'stroke="{ROAD}" stroke-width="{rw["svc"]}"') + lines(res, f'stroke="{ROAD}" stroke-width="{rw["res"]}"') + lines(main, f'stroke="{ROAD}" stroke-width="{rw["main"]}"'))
+RW_D = {'svc': 7, 'res': 13, 'main': 19}   # zoomed-in layer: roads about half as wide
+flat.append((road_layer(RW, (10, 14, 16)), 'o')); flat.append((road_layer(RW_D, (6, 8, 9)), 'd'))
 SEGS = [(p[i], p[i + 1], RW[k] / 2 + 8) for k, ps in (('svc', svc), ('res', res), ('main', main)) for p in ps for i in range(len(p) - 1)]
+SEGS_D = [(p[i], p[i + 1], RW_D[k] / 2 + 5) for k, ps in (('svc', svc), ('res', res), ('main', main)) for p in ps for i in range(len(p) - 1)]
 def off_road(x, y, need):
     for _ in range(4):
         moved = False
@@ -264,7 +277,9 @@ def window(x, y, w, h):
     return (f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="1" fill="{WIN_LIT if lit else WIN_DARK}"/>'
             f'<path d="M{x+w/2:.1f} {y:.1f}v{h:.1f}M{x:.1f} {y+h/2:.1f}h{w:.1f}" stroke="{"#e8a83a" if lit else "#2a3644"}" stroke-width="1.2"/>'
             f'<rect x="{x-1:.1f}" y="{y+h-1:.1f}" width="{w+2:.1f}" height="2.6" rx="1.2" fill="#fff"/>')
+SMOKE = True
 def smoke(x, y):
+    if not SMOKE: return ''
     return ''.join(f'<circle cx="{x+i*4+math.sin(i)*3:.1f}" cy="{y-8-i*9:.1f}" r="{3.4+i*1.6:.1f}" fill="#dbe6f0" opacity="{.95-i*.2:.2f}"/>' for i in range(4))
 def house(x, y, w, style):
     wall, eave = rnd.choice(WALLS), rnd.choice(EAVES); h = w * .72
@@ -729,6 +744,7 @@ for b in D['b']:
     A = area(a); k = (int(cx // 64), int(cy // 64))
     c = cells.setdefault(k, [0, 0, 0, 0, 0]); c[0] += cx * A; c[1] += cy * A; c[2] += A; c[3] += 1; c[4] += (b[0] == 'barn')
 placed = []; icon_of = {}
+_n_before_houses = len(sprites)
 for k, (sx_, sy_, A, n, barns) in sorted(cells.items(), key=lambda kv: -kv[1][2]):
     x, y = sx_ / A, sy_ / A
     if any(math.hypot(x - lx, y - ly) < 80 for lx, ly in lm_pts): continue
@@ -743,6 +759,8 @@ for k, (sx_, sy_, A, n, barns) in sorted(cells.items(), key=lambda kv: -kv[1][2]
     if ns & BOOTHS: add(y + 4, scaled(x, y + 4, 1.3, booth(x, y + 4)))
     elif ns & APARTMENTS: add(y + 4, apartments(x, y + 4))
     else: add(y + 4, shed(x, y + 4, min(48, 28 + A ** .5 * .4)) if barns == n else house(x, y + 4, w, rnd.choice([0, 0, 1, 2])))
+sprites[_n_before_houses:] = [t for t in sprites[_n_before_houses:] if TAG.get(id(t)) != 'd']   # the detail layer draws its own houses
+for t in sprites[_n_before_houses:]: TAG[id(t)] = 'o'
 
 # one white sheep just above the bottom house of C8 (no. 334)
 for k, ns in numbers.items():
@@ -810,13 +828,114 @@ def band_edge(x):
 # map trees hidden behind the old band would now float in the sky: drop those above the band edge
 sprites[:] = [t for t in sprites if not (isinstance(t[1], tuple) and t[1][2] < band_edge(t[1][1]) + 20)]
 
+# ---------- zoomed-in detail layer for the game: every building gets its own small sprite ----------
+# Houses with a number (addr.json) come first and are the possible targets; other buildings become small sheds.
+_rnd_main, rnd = rnd, random.Random(501); SMOKE = False   # house()/window() draw from the global rnd: keep the overview's sequence untouched
+bnums = {}
+for num, ax, ay in ADDR:
+    d, bi = min((math.hypot(ax - x, ay - y), i) for i, (x, y) in enumerate(bcent))
+    if d < 45: bnums.setdefault(bi, []).append(num)
+# road segments bucketed on a 40 m grid, so the many placement probes stay fast
+SEG_GRID = {}
+for sg in SEGS_D:
+    (ax, ay), (bx, by), hw = sg; m = hw + 40
+    for gx in range(int((min(ax, bx) - m) // 40), int((max(ax, bx) + m) // 40) + 1):
+        for gy in range(int((min(ay, by) - m) // 40), int((max(ay, by) + m) // 40) + 1): SEG_GRID.setdefault((gx, gy), []).append(sg)
+def road_gap_fast(x, y):
+    best = 40
+    for (ax, ay), (bx, by), hw in SEG_GRID.get((int(x // 40), int(y // 40)), ()):
+        dx, dy = bx - ax, by - ay; l2 = dx * dx + dy * dy or 1e-9
+        t = max(0, min(1, ((x - ax) * dx + (y - ay) * dy) / l2))
+        best = min(best, math.hypot(x - ax - dx * t, y - ay - dy * t) - hw)
+    return best
+RAIL_PTS = [q for r_ in rail for (ax, ay), (bx, by) in zip(r_, r_[1:]) for q in [(ax + (bx - ax) * k / 4, ay + (by - ay) * k / 4) for k in range(4)]]
+STREAM_PTS = [q for s_ in streams for (ax, ay), (bx, by) in zip(s_, s_[1:]) for q in [(ax + (bx - ax) * k / 4, ay + (by - ay) * k / 4) for k in range(4)]]
+def near_pts(x, y, pts, r): return any(abs(px_ - x) < r and abs(py_ - y) < r and math.hypot(px_ - x, py_ - y) < r for px_, py_ in pts)
+LM_BOX = [(lx - 30, ly - 58, lx + 30, ly + 10) for lx, ly in lm_pts]
+LM_BOX.append((FBX - 68, FBY - 52, FBX + 68, FBY + 10))   # the station footbridge and its stairs
+def off_road_d(x, y, need):
+    for _ in range(4):
+        moved = False
+        for (ax, ay), (bx, by), hw in SEG_GRID.get((int(x // 40), int(y // 40)), ()):
+            dx, dy = bx - ax, by - ay; l2 = dx * dx + dy * dy or 1e-9
+            t = max(0, min(1, ((x - ax) * dx + (y - ay) * dy) / l2)); px, py = ax + dx * t, ay + dy * t
+            d = math.hypot(x - px, y - py); m = hw + need
+            if d < m:
+                nx, ny = ((x - px) / d, (y - py) / d) if d > .1 else (-dy / math.sqrt(l2), dx / math.sqrt(l2))
+                x, y = px + nx * m, py + ny * m; moved = True
+        if not moved: break
+    return x, y
+def dbox(x, y, w, style):
+    W = w * 1.4 if style == 1 else w
+    return (x - W / 2, y - w * 1.25, x + W / 2, y + 5)
+def overlap(a, b):
+    ix = min(a[2], b[2]) - max(a[0], b[0]); iy = min(a[3], b[3]) - max(a[1], b[1])
+    return max(0, ix) * max(0, iy)
+def barea(a): return (a[2] - a[0]) * (a[3] - a[1])
+DET = []   # dicts: x, y (base), w, style, kind, nums, box
+def det_ok(x, y, w, style):
+    if not inview(x, y, -20) or road_gap_fast(x, y) < w * .3 or road_gap_fast(x - w * .5, y) < 2 or road_gap_fast(x + w * .5, y) < 2: return False
+    if near_pts(x, y, RAIL_PTS, 24) or near_pts(x, y, STREAM_PTS, 20) or any(pip(x, y, q) for q in ponds): return False
+    if any(math.hypot(x - kx, y - ky) < kr * .7 + w * .3 for kx, ky, kr in KEEP_OUT): return False
+    if in_cell('G10', x, y) or math.hypot(x - 1772, y - 2128) < 100: return False
+    bx = dbox(x, y, w, style)
+    if any(overlap(bx, lb) > 0 for lb in LM_BOX): return False
+    return all(overlap(bx, o['box']) < .22 * min(barea(bx), barea(o['box'])) for o in DET)
+order = []
+for i, b in enumerate(D['b']):
+    if b[0] == 'church': continue
+    cx, cy = bcent[i]
+    if not inview(cx, cy, -10): continue
+    A = area(pairs(b[1:])); ns = sorted(set(bnums.get(i, [])), key=numkey)
+    if set(ns) & GONE: continue
+    if not ns and A < 45: continue
+    order.append((0 if ns else 1, -A, i, cx, cy, A, ns, b[0]))
+RINGS = [(0, 0)] + [(r * math.cos(a * math.tau / 16), r * math.sin(a * math.tau / 16)) for r in range(4, 76, 4) for a in range(16)]
+for pri, _, i, cx, cy, A, ns, kind in sorted(order):
+    if ns:
+        if set(ns) & BOOTHS: kind_d, style, w = 'booth', 0, 18
+        elif set(ns) & APARTMENTS: kind_d, style, w = 'flats', 1, 40
+        else: kind_d = 'house'; w = max(14, min(22, 7 + A ** .5 * .7)); style = 1 if A > 260 else (rnd.choice([0, 0, 2]))
+    else: kind_d, style, w = 'shed', 0, max(14, min(26, 6 + A ** .5 * .7))
+    for w_try in ((w, w - 3, 12) if ns else (w,)):
+        spot = None
+        for dx, dy in RINGS[:len(RINGS) if ns else 1 + 16 * 4]:
+            x, y = off_road_d(cx + dx, cy + dy, w_try * .45)
+            if math.hypot(x - cx, y - cy) > (80 if ns else 30): continue
+            if det_ok(x, y, w_try, style): spot = (x, y); break
+        if spot: break
+    if not spot: continue
+    x, y = spot; w = w_try
+    if kind_d == 'booth': svg_ = booth(x, y + 4)
+    elif kind_d == 'flats': svg_ = scaled(x, y + 4, .6, apartments(x, y + 4))
+    elif kind_d == 'shed': svg_ = shed(x, y + 4, w)
+    else: svg_ = house(x, y + 4, w, style)
+    e = (y + 4, svg_); sprites.append(e); TAG[id(e)] = 'd'
+    DET.append({'x': round(x, 1), 'y': round(y + 4, 1), 'w': round(w * (1.4 if style == 1 and kind_d == 'house' else 1) if kind_d != 'flats' else 40, 1),
+                'h': round(w * (1.25 if kind_d != 'shed' else .7) if kind_d != 'flats' else 26, 1), 'kind': kind_d, 'nums': ns, 'box': dbox(x, y, w, style), 'real': (round(cx), round(cy))})
+rnd = _rnd_main; SMOKE = True
+# trees: overview-only, with a smaller twin on the zoomed-in layer unless it would stand on a detail house
+for t in list(sprites):
+    if isinstance(t[1], tuple) and id(t) not in TAG:
+        kind, tx, ty, th = t[1]; TAG[id(t)] = 'o'; h2 = th * .6
+        if any(o['box'][0] - 6 < tx < o['box'][2] + 6 and o['box'][1] - 4 < ty < o['box'][3] + h2 * .7 for o in DET): continue
+        e = (ty, (kind, tx, ty, h2)); sprites.append(e); TAG[id(e)] = 'd'
+miss = [n for n, _, _ in ADDR if n not in {m for o in DET for m in o['nums']}]
+print('detail sprites', len(DET), 'numbered', sum(1 for o in DET if o['nums']), 'addresses without a detail house', len(miss))
+(ROOT / 'art').mkdir(exist_ok=True)
+(ROOT / 'art' / 'houses.json').write_text(json.dumps([{k: v for k, v in o.items() if k != 'box'} for o in DET], ensure_ascii=False))
+
 # ---------- render sprites ----------
-out_sprites = []
-for y, s in sorted(sprites, key=lambda t: t[0]):
+out_sprites = []   # (svg, tag)
+_rnd_o, _rnd_d = rnd, random.Random(502)
+for t in sorted(sprites, key=lambda t: t[0]):
+    y, s = t; tg = TAG.get(id(t))
     if isinstance(s, tuple):
         kind, x, yy, h = s
-        out_sprites.append({'pine': pine, 'leaf': leaf}.get(kind, bare)(x, yy, h))
-    else: out_sprites.append(s)
+        rnd = _rnd_d if tg == 'd' else _rnd_o
+        s = {'pine': pine, 'leaf': leaf}.get(kind, bare)(x, yy, h)
+    out_sprites.append((str(s), tg))
+rnd = _rnd_o
 
 # ---------- snowy hills band, sky, snowfall ----------
 def hills(ridge, amp, n, col, seed, bottom):
@@ -875,9 +994,9 @@ svg = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="{X0} {Y0} {VW} {VH}" 
 </defs>
 <g clip-path="url(#frame)">
 <rect x="{X0}" y="{Y0}" width="{VW}" height="{VH}" fill="{SNOW}"/>
-{''.join(flat)}
+{''.join(f if isinstance(f, str) else f[0] for f in flat if isinstance(f, str) or f[1] != 'd')}
 {hill_band()}
-{''.join(out_sprites)}
+{''.join(s for s, tg in out_sprites if tg != 'd')}
 {cloud(X0+150, Y0+65, 2.3)}{cloud(X0+700, Y0+40, 1.6)}{cloud(X0+1500, Y0+70, 2)}
 {birds(X0+930, Y0+90)}
 {flakes}
@@ -906,5 +1025,14 @@ assert grid_svg != svg
 (ROOT / 'art').mkdir(exist_ok=True)
 (ROOT / 'art' / 'omice-map-winter.svg').write_text(svg)
 (ROOT / 'art' / 'omice-map-winter-grid.svg').write_text(grid_svg)
+# the game's map: both layers, overview-only sprites in <g class="o">, zoomed-in ones in <g class="d">; no grain filter, no font import
+game_sp = ''.join(s if tg is None else f'<g class="{tg}">{s}</g>' for s, tg in out_sprites)
+game_svg = svg.replace(''.join(s for s, tg in out_sprites if tg != 'd'), game_sp, 1)
+game_flat = ''.join(f if isinstance(f, str) else f'<g class="{f[1]}">{f[0]}</g>' for f in flat)
+game_svg = game_svg.replace(''.join(f if isinstance(f, str) else f[0] for f in flat if isinstance(f, str) or f[1] != 'd'), game_flat, 1)
+game_svg = re.sub(r'<rect [^>]*filter="url\(#grain\)"[^>]*/>', '', game_svg)
+game_svg = re.sub(r'<style>@import[^<]*</style>', '', game_svg)
+assert 'class="d"' in game_svg and 'grain)"' not in game_svg.split('</defs>', 1)[1]
+(ROOT / 'art' / 'omice-game-map.svg').write_text(game_svg)
 print('grid cell', round(cw), 'x', round(ch), 'm; cell A1 starts at', X0, Y0)
 print('sprites', len(sprites), 'houses', len(placed), 'bytes', len(svg))

@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Find the house · Omice</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE a daily village puzzle: one house a day, found by hot-and-cold taps
+   PICTURE the winter picture map of Omice; getting close flies in to a zoomed layer where every house has its own sprite
+   COLOUR snow white, ink slate blue, house-number red (the Czech č. p. plate), lit-window yellow
+   TYPE Fredoka for numbers and verdicts + Nunito for text
+   LAYOUT laptop: map left, card right; phone: map on top, compact card below */
+:root{color-scheme:light;--bg:#eaf2f9;--card:#fbfdff;--ink:#1d3347;--soft:#5b6f82;--line:#d3e2ef;--red:#d23b33;--sun:#ffd66b;--btn:#1d3347;--btnink:#fff}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) 360px;grid-template-rows:minmax(0,1fr)}
+#stage{position:relative;overflow:hidden;background:#dfe9f2;touch-action:none;cursor:crosshair}
+#map{position:absolute;inset:0;width:100%;height:100%;display:block;user-select:none;-webkit-user-select:none}
+#map .o,#map .d{transition:opacity .7s ease}
+#map .d{opacity:0;visibility:hidden;transition:opacity .7s ease,visibility 0s .7s}
+#map.near .d{opacity:1;visibility:visible;transition:opacity .7s ease}
+#map.near .o{opacity:0}
+#ui text{font-family:Fredoka,Nunito,sans-serif;font-weight:700}
+.zoom{position:absolute;right:12px;top:12px;display:flex;flex-direction:column;gap:6px}
+.zoom button{width:44px;height:44px;border-radius:12px;border:2px solid var(--ink);background:#fff;color:var(--ink);font:700 22px/1 Fredoka,sans-serif;cursor:pointer;box-shadow:0 3px 0 var(--ink)}
+.zoom button:active{transform:translateY(2px);box-shadow:0 1px 0 var(--ink)}
+.toast{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:999px;padding:8px 16px;font:600 17px/1.2 Fredoka,sans-serif;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .25s}
+.toast.on{opacity:1}
+aside{background:var(--card);border-left:3px solid var(--ink);display:flex;flex-direction:column;gap:14px;padding:18px 18px 12px;overflow-y:auto}
+h1{font:700 32px/1.05 Fredoka,sans-serif;margin:0;letter-spacing:-.02em}
+.sub{margin:4px 0 0;color:var(--soft);font-size:15px}
+.target{border:2px solid var(--ink);border-radius:16px;padding:14px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;align-items:center;background:#fff8e1}
+.plate{grid-row:span 2;background:var(--red);color:#fff;border-radius:8px;padding:6px 12px 7px;text-align:center;box-shadow:inset 0 0 0 3px var(--red),inset 0 0 0 5px #fff;min-width:84px}
+.plate.ev{background:#2c5aa0;box-shadow:inset 0 0 0 3px #2c5aa0,inset 0 0 0 5px #fff}
+.plate small{display:block;font:700 12px/1 Nunito,sans-serif;opacity:.9;margin-top:3px}
+.plate b{display:block;font:700 38px/1.05 Fredoka,sans-serif;letter-spacing:.01em}
+.target strong{font:700 21px/1.15 Fredoka,sans-serif}
+.target p{margin:0;font-size:15px;color:var(--soft)}
+.steps{display:grid;grid-template-columns:1fr 1fr;gap:6px;font:600 15px/1.2 Fredoka,sans-serif}
+.steps span{border-radius:10px;padding:7px 10px;background:var(--line);color:var(--soft);text-align:center}
+.steps span.on{background:var(--sun);color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}
+.steps span.ok{background:#9fd3b0;color:var(--ink)}
+.fb{display:grid;gap:6px}
+.fb .word{font:700 28px/1.05 Fredoka,sans-serif}
+.fb .dist{font-size:16px;color:var(--soft)}
+.fb .dist b{color:var(--ink);white-space:nowrap}
+.thermo{height:14px;border-radius:999px;border:2px solid var(--ink);background:linear-gradient(90deg,#3d8bf0,#5cc4e8,#ffd23f,#ff8a3d,#e8332a);position:relative}
+.thermo i{position:absolute;top:-6px;width:6px;height:22px;border-radius:3px;background:var(--ink);transform:translateX(-50%);transition:left .4s;left:0}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.acts button{flex:1 1 auto;min-height:44px;border-radius:12px;border:2px solid var(--ink);background:transparent;color:var(--ink);font:600 16px Fredoka,sans-serif;cursor:pointer;padding:0 12px}
+.acts button.go{background:var(--btn);color:var(--btnink)}
+.acts button:disabled{opacity:.4;cursor:default}
+button:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.end{text-align:center;border:2px solid var(--ink);border-radius:16px;padding:14px;background:#fff8e1}
+.end .stars{font-size:34px;line-height:1;letter-spacing:4px;color:#f2b632}
+.end b{display:block;font:700 26px/1.15 Fredoka,sans-serif;margin-top:6px}
+.end p{margin:6px 0 0;color:var(--soft)}
+.trail{font-size:20px;letter-spacing:2px;margin-top:6px;word-break:break-all}
+.log{margin:0;padding:0;list-style:none;font-size:15px;border-top:2px solid var(--line)}
+.log li{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid var(--line)}
+.log li span:last-child{white-space:nowrap;font-weight:800;font-variant-numeric:tabular-nums}
+.foot{margin-top:auto;font-size:13px;color:var(--soft)}
+.foot a{color:inherit}
+@keyframes pop{0%{transform:scale(0)}70%{transform:scale(1.25)}100%{transform:scale(1)}}
+@keyframes ring{from{r:4;opacity:.9}to{r:44;opacity:0}}
+.pop{animation:pop .45s ease-out both;transform-box:fill-box;transform-origin:center bottom}
+.ring{animation:ring 1.1s ease-out 3 both}
+@media(prefers-reduced-motion:reduce){.pop,.ring{animation:none}.thermo i{transition:none}#map .o,#map .d{transition:none}}
+@media(max-width:860px){
+body{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+aside{border-left:0;border-top:3px solid var(--ink);padding:10px 14px;gap:8px;max-height:46vh}
+h1,.sub,.log,.foot,.target p{display:none}
+.target{padding:8px 10px;gap:0 12px}
+.plate{min-width:64px;padding:4px 8px 5px}.plate b{font-size:26px}
+.target strong{font-size:18px}
+.fb{grid-template-columns:auto minmax(0,1fr);align-items:center;gap:4px 12px}
+.fb .word{font-size:22px}
+.fb .thermo,.fb .end{grid-column:1/-1}
+.acts button{min-height:40px}
+.steps{font-size:13px}.steps span{padding:4px 6px}
+}
+</style>
+</head>
+<body>
+<div id="stage">
+<svg id="map" xmlns="http://www.w3.org/2000/svg" aria-label="Winter picture map of Omice">__MAP__<g id="ui"></g></svg>
+<div class="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="zfit" aria-label="Show whole map">⤢</button></div>
+<div class="toast" id="toast" role="status"></div>
+</div>
+<aside>
+<div><h1>Find the house</h1><p class="sub" id="sub"></p></div>
+<div class="target" id="target"></div>
+<div class="steps" id="steps"></div>
+<div class="fb" id="fb" aria-live="polite"></div>
+<div class="acts"><button id="bBack">Whole map</button><button id="bGive">Give up</button><button id="bShare" class="go" hidden>Copy result</button></div>
+<ol class="log" id="log"></ol>
+<p class="foot">Map drawn from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> data, © OpenStreetMap contributors. Today's result is kept in this browser.</p>
+</aside>
+<script id="cfg" type="application/json">__CFG__</script>
+<script id="houses" type="application/json">__HOUSES__</script>
+<script>
+{
+const CFG=JSON.parse(document.getElementById('cfg').textContent);
+const HS=JSON.parse(document.getElementById('houses').textContent).map(h=>({x:h[0],y:h[1],w:h[2],h:h[3],k:h[4],n:h[5]}));
+const $=id=>document.getElementById(id),svg=$('map'),stage=$('stage'),ui=$('ui');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const [X0,Y0,VW,VH]=CFG.frame,NEAR=CFG.near,SPAN=CFG.span;
+const ti=HS.findIndex(h=>h.n.includes(CFG.house)),T=HS[ti],TX=T.x,TY=T.y-T.h/2;
+const isEv=n=>n.startsWith('ev.'),numText=n=>isEv(n)?n.slice(3):n;
+const centre=h=>[h.x,h.y-h.h/2];
+// ---------- state, kept per day in this browser ----------
+const KEY=`omice-house:${CFG.date}:${CFG.house}`;
+let S;try{S=JSON.parse(localStorage.getItem(KEY))}catch(_){}
+if(!S||!Array.isArray(S.taps))S={mode:'far',zc:null,taps:[],found:false,gave:false};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(_){}};
+const done=()=>S.found||S.gave;
+// ---------- camera ----------
+let W=1,Hh=1,ppm=.3,cx=X0+VW/2,cy=Y0+VH/2,fit=.3,anim=0,flying=false;
+const nearP=()=>Math.min(W,Hh)/SPAN;
+const lims=()=>S.mode==='near'?[nearP()*.75,nearP()*4]:[fit,fit*3];
+function clampV(){const[a,b]=lims();ppm=Math.min(Math.max(ppm,a),b);
+ if(S.mode==='near'&&S.zc){const R=SPAN,dx=cx-S.zc[0],dy=cy-S.zc[1],r=Math.hypot(dx,dy);if(r>R){cx=S.zc[0]+dx/r*R;cy=S.zc[1]+dy/r*R}}
+ const hw=W/2/ppm,hh=Hh/2/ppm;cx=2*hw>=VW?X0+VW/2:Math.min(Math.max(cx,X0+hw),X0+VW-hw);cy=2*hh>=VH?Y0+VH/2:Math.min(Math.max(cy,Y0+hh),Y0+VH-hh)}
+function view(){if(!flying)clampV();const vw=W/ppm,vh=Hh/ppm;svg.setAttribute('viewBox',`${cx-vw/2} ${cy-vh/2} ${vw} ${vh}`);scaleUI()}
+const resize=()=>{const r=stage.getBoundingClientRect();W=r.width||1;Hh=r.height||1;fit=Math.min(W/VW,Hh/VH);view()};
+const toMap=(sx,sy)=>{const r=svg.getBoundingClientRect();return[cx+(sx-r.left-W/2)/ppm,cy+(sy-r.top-Hh/2)/ppm]};
+const zoomAt=(f,sx,sy)=>{const[mx,my]=toMap(sx,sy),r=svg.getBoundingClientRect();ppm*=f;clampV();cx=mx-(sx-r.left-W/2)/ppm;cy=my-(sy-r.top-Hh/2)/ppm;view()};
+function fly(x,y,p,ms=900){cancelAnimationFrame(anim);
+ if(ms===0||matchMedia('(prefers-reduced-motion: reduce)').matches){flying=false;cx=x;cy=y;ppm=p;view();return}
+ const x0=cx,y0=cy,p0=Math.log(ppm),p1=Math.log(p),t0=performance.now();flying=true;
+ const step=now=>{const t=Math.min(1,(now-t0)/ms),e=t<.5?4*t*t*t:1-((-2*t+2)**3)/2;cx=x0+(x-x0)*e;cy=y0+(y-y0)*e;ppm=Math.exp(p0+(p1-p0)*e);
+  if(t>=1)flying=false;view();if(t<1)anim=requestAnimationFrame(step)};anim=requestAnimationFrame(step)}
+const overview=ms=>fly(X0+VW/2,Y0+VH/2,fit,ms);
+const closeUp=(x,y,ms)=>fly(x,y,nearP(),ms);
+// ---------- input ----------
+const P=new Map();let moved=0,pinch=null;
+stage.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;cancelAnimationFrame(anim);flying=false;stage.setPointerCapture(e.pointerId);P.set(e.pointerId,{x:e.clientX,y:e.clientY});moved=P.size===1?0:99;pinch=null});
+stage.addEventListener('pointermove',e=>{const p=P.get(e.pointerId);if(!p)return;
+ if(P.size===1){const dx=e.clientX-p.x,dy=e.clientY-p.y;moved+=Math.abs(dx)+Math.abs(dy);if(moved>8){cx-=dx/ppm;cy-=dy/ppm;view()}}
+ else if(P.size===2){const[a,b]=[...P.values()],d0=Math.hypot(a.x-b.x,a.y-b.y);p.x=e.clientX;p.y=e.clientY;const[c,d]=[...P.values()],d1=Math.hypot(c.x-d.x,c.y-d.y),mx=(c.x+d.x)/2,my=(c.y+d.y)/2;
+  if(pinch){cx-=(mx-pinch.x)/ppm;cy-=(my-pinch.y)/ppm}pinch={x:mx,y:my};if(d0>0)zoomAt(d1/d0,mx,my);return}
+ p.x=e.clientX;p.y=e.clientY});
+const up=e=>{if(!P.has(e.pointerId))return;P.delete(e.pointerId);if(P.size===0&&moved<=8&&e.type==='pointerup')tap(...toMap(e.clientX,e.clientY));pinch=null};
+stage.addEventListener('pointerup',up);stage.addEventListener('pointercancel',up);
+stage.addEventListener('wheel',e=>{e.preventDefault();cancelAnimationFrame(anim);flying=false;zoomAt(Math.exp(-e.deltaY*.0015),e.clientX,e.clientY)},{passive:false});
+const ctr=()=>{const r=svg.getBoundingClientRect();return[r.left+W/2,r.top+Hh/2]};
+$('zin').onclick=()=>zoomAt(1.5,...ctr());$('zout').onclick=()=>zoomAt(1/1.5,...ctr());
+$('zfit').onclick=()=>S.mode==='near'?closeUp(...S.zc,500):overview(500);
+// ---------- game ----------
+const heat=d=>Math.max(0,Math.min(1,1-Math.log(Math.max(d,12)/12)/Math.log(1500/12)));
+const hcol=t=>`hsl(${Math.round(215*(1-t))} 80% 42%)`;
+const wordFar=d=>d<220?'Warm':d<400?'Cool':d<700?'Cold':'Freezing';
+const wordNear=d=>d<30?'Burning hot!':d<60?'Hot':d<110?'Warm':d<200?'Cool':'Cold';
+const fmt=d=>d>=1000?(d/1000).toFixed(1)+' km':Math.max(5,Math.round(d/5)*5)+' m';
+let toastT;const toast=s=>{const t=$('toast');t.textContent=s;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),2000)};
+function setMode(m){S.mode=m;svg.classList.toggle('near',m==='near')}
+function hitHouse(x,y){let best=-1,by=-1e9;
+ HS.forEach((h,i)=>{if(x>h.x-h.w/2-3&&x<h.x+h.w/2+3&&y>h.y-h.h-5&&y<h.y+4&&h.y>by){best=i;by=h.y}});
+ if(best<0){let bd=1e9;HS.forEach((h,i)=>{const[hx,hy]=centre(h),d=Math.hypot(x-hx,y-hy);if(d<Math.max(10,h.w*.6)&&d<bd){bd=d;best=i}})}
+ return best}
+function tap(x,y){if(done())return;
+ if(x<X0||y<Y0||x>X0+VW||y>Y0+VH)return;
+ if(S.mode==='far'){const d=Math.hypot(x-TX,y-TY);S.taps.push({m:'far',x:Math.round(x),y:Math.round(y),d:Math.round(d)});
+  if(d<=NEAR){S.zc=[Math.round(x),Math.round(y)];setMode('near');closeUp(x,y,1100);toast('Close! Here is every house around')}
+  save();render();return}
+ const i=hitHouse(x,y);if(i<0){toast('Tap on a house');return}
+ if(S.taps.some(t=>t.h===i)){toast(HS[i].n.length?`No. ${numText(HS[i].n[0])} is not it`:'That shed is not it');return}
+ const[hx,hy]=centre(HS[i]),d=i===ti?0:Math.hypot(hx-TX,hy-TY);S.taps.push({m:'near',h:i,x:Math.round(hx),y:Math.round(hy),d:Math.round(d)});
+ if(i===ti){S.found=true;toast(`Found it! No. ${numText(CFG.house)}`)}
+ save();render()}
+// ---------- drawing on the map ----------
+const NS='http://www.w3.org/2000/svg';
+function scaleUI(){const k=1/ppm;ui.querySelectorAll('[data-x]').forEach(g=>g.setAttribute('transform',`translate(${g.dataset.x} ${g.dataset.y}) scale(${k})`))}
+const g=(x,y,inner,extra='')=>`<g data-x="${x}" data-y="${y}" transform="translate(${x} ${y}) scale(${1/ppm})" ${extra}>${inner}</g>`;
+function plate(n,red=true){const t=n?numText(n):'shed',w=Math.max(30,t.length*10+14),c=!n?'#8a97a6':isEv(n)?'#2c5aa0':'#d23b33';
+ return`<rect x="${-w/2}" y="-24" width="${w}" height="20" rx="4" fill="${c}" stroke="#fff" stroke-width="2"/><text y="-9" text-anchor="middle" font-size="14" fill="#fff">${esc(t)}</text>`}
+function drawUI(){let h='';const near=S.mode==='near',last=S.taps[S.taps.length-1];
+ S.taps.forEach(t=>{if((t.m==='near')!==near)return;const c=hcol(heat(t.d)),isLast=t===last&&!done();
+  if(t.m==='far')h+=g(t.x,t.y,`${isLast?`<circle class="ring" r="4" fill="none" stroke="${c}" stroke-width="3"/>`:''}<circle r="${isLast?9:7}" fill="${c}" stroke="#1d3347" stroke-width="2.5"/>${isLast?`<text y="-16" text-anchor="middle" font-size="15" fill="#1d3347" stroke="#fff" stroke-width="4" paint-order="stroke">${fmt(t.d)}</text>`:''}`);
+  else if(t.h!==ti){const H=HS[t.h];h+=g(H.x,H.y-H.h,`${plate(H.n[0])}<circle cy="-30" r="5" fill="${c}" stroke="#1d3347" stroke-width="2"/>`,'opacity=".95"')}});
+ if(done()&&near){const t=`<g class="pop"><path d="M0 0c-6-10-17-16-17-28a17 17 0 0134 0c0 12-11 18-17 28z" fill="${S.found?'#ffd66b':'#fff'}" stroke="#1d3347" stroke-width="2.5"/><text y="-23" text-anchor="middle" font-size="${CFG.house.length>4?11:15}" fill="#d23b33">${esc(numText(CFG.house))}</text></g><circle class="ring" r="4" fill="none" stroke="#d23b33" stroke-width="4"/>`;
+  h+=g(T.x,T.y-T.h-4,t)}
+ ui.innerHTML=h}
+// ---------- card ----------
+const STARS=n=>n<=3?3:n<=6?2:1;
+const emoji=t=>t.d===0?'🏠':t.d<60?'🟥':t.d<150?'🟧':t.d<400?'🟨':'🟦';
+function shareText(){const n=S.taps.length;return`Omice · ${CFG.dateLabel} · house no. ${CFG.house}\n${S.taps.map(emoji).join('')}${S.found?` found in ${n} tap${n>1?'s':''}`:' gave up'}`}
+function render(){const ev=isEv(CFG.house),num=numText(CFG.house),n=S.taps.length,last=S.taps[S.taps.length-1],near=S.mode==='near';
+ $('sub').textContent=`Omice · ${CFG.dateLabel} · a new house every day`;
+ $('target').innerHTML=`<div class="plate${ev?' ev':''}"><b>${esc(num)}</b><small>${ev?'ev. č.':'č. p.'}</small></div><strong>Find house no.&nbsp;${esc(num)}</strong><p>${done()?'':near?'Tap the house you think it is. Wrong ones show their number.':'Tap the map where you think it is. Get close and the map zooms in to show every house.'}</p>`;
+ $('steps').innerHTML=`<span class="${near||done()?'ok':'on'}">1. Get close</span><span class="${done()?'ok':near?'on':''}">2. Pick the house</span>`;
+ const fb=$('fb');
+ if(done()){const st=STARS(n);
+  fb.innerHTML=`<div class="end">${S.found?`<div class="stars" aria-label="${st} of 3 stars">${'★'.repeat(st)}${'☆'.repeat(3-st)}</div><b>Found in ${n} tap${n>1?'s':''}</b>`:`<b>Here it was</b>`}<div class="trail">${S.taps.map(emoji).join('')}</div><p>A new house tomorrow.</p></div>`}
+ else if(!last)fb.innerHTML=`<div class="word">Where is it?</div><div class="dist">Tap the map. Each tap says how warm you are.</div><div class="thermo"><i></i></div>`;
+ else{const prev=S.taps.length>1?S.taps[S.taps.length-2]:null,tr=!prev?'':last.d<prev.d-8?'Warmer than your last tap.':last.d>prev.d+8?'Colder than your last tap.':'About the same as before.';
+  const w=last.m==='far'?(last.d<=NEAR?'Close!':wordFar(last.d)):wordNear(last.d),H=last.m==='near'?HS[last.h]:null;
+  const who=H?(H.n.length?`That is no. ${esc(numText(H.n[0]))}. `:'That is a shed. '):'';
+  fb.innerHTML=`<div class="word" style="color:${hcol(heat(last.d))}">${w}</div><div class="dist">${who}${last.m==='far'&&last.d<=NEAR?'Now pick the house.':`<b>${fmt(last.d)}</b> away. ${tr}`}</div><div class="thermo"><i style="left:${(heat(last.d)*100).toFixed(1)}%"></i></div>`}
+ $('bBack').hidden=!near||done();$('bGive').hidden=done();$('bShare').hidden=!done();
+ $('log').innerHTML=S.taps.map((t,i)=>`<li><span>${i+1}. ${t.m==='far'?'Map':t.h===ti?`No. ${esc(num)}`:HS[t.h].n.length?`No. ${esc(numText(HS[t.h].n[0]))}`:'Shed'}</span><span>${t.d===0?'🏠':fmt(t.d)}</span></li>`).reverse().join('');
+ drawUI()}
+$('bBack').onclick=()=>{setMode('far');save();render();overview(800)};
+$('bGive').onclick=()=>{S.gave=true;S.zc=[TX,TY];setMode('near');save();render();closeUp(TX,TY,1000)};
+$('bShare').onclick=async()=>{const t=shareText();try{await navigator.clipboard.writeText(t);toast('Result copied')}catch(_){toast(t.split('\n')[1])}};
+// ---------- start ----------
+setMode(done()?'near':S.mode);if(done())S.zc=S.zc||[TX,TY];
+new ResizeObserver(resize).observe(stage);resize();render();
+if(done())closeUp(TX,TY,0);else if(S.mode==='near')closeUp(...S.zc,0);else{overview(0);toast(`Find house no. ${numText(CFG.house)}`)}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,43 @@
+"""Builds the daily "find the house" page for one house.
+
+Usage: python3 tools/build_game.py [--house 334] [--date 2026-12-05] [-o play.html] [--list]
+  --house   the house number to find (č. p. like 334, or ev. č. like ev.74); default: picked from --date
+  --date    the day the page is for (default: today); with no --house it also picks the house, the same one every time
+  --list    print the house numbers that can be targets and exit
+Needs art/omice-game-map.svg and art/houses.json from tools/draw_winter.py.
+"""
+import argparse, datetime, hashlib, json, pathlib, re, sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+FRAME = (700, 560, 1700, 2360)   # X0, Y0, VW, VH of the winter map (see draw_winter.py)
+NEAR = 110                       # a tap this close (map metres) to the house zooms in
+SPAN = 300                       # the zoomed-in view shows about this many metres across its shorter side
+
+houses = json.loads((ROOT / 'art' / 'houses.json').read_text())
+# a house with several numbers counts for all of them; daily picks are ordinary houses with a č. p.
+pool = sorted({n for h in houses if h['kind'] in ('house', 'flats') for n in h['nums'] if not n.startswith('ev.')}, key=lambda n: int(n))
+allnums = {n for h in houses for n in h['nums']}
+
+ap = argparse.ArgumentParser()
+ap.add_argument('--house'); ap.add_argument('--date'); ap.add_argument('-o', '--out', default=str(ROOT / 'play.html')); ap.add_argument('--list', action='store_true')
+a = ap.parse_args()
+if a.list:
+    print(' '.join(pool)); sys.exit()
+day = datetime.date.fromisoformat(a.date) if a.date else datetime.date.today()
+house = a.house
+if house:
+    house = house.strip().replace('ev. ', 'ev.').replace('ev ', 'ev.')
+    if house not in allnums: sys.exit(f'no house no. {house} on the map; see --list')
+else:
+    house = pool[int(hashlib.sha256(f'omice-{day.isoformat()}'.encode()).hexdigest(), 16) % len(pool)]
+
+svg = (ROOT / 'art' / 'omice-game-map.svg').read_text()
+inner = re.search(r'<svg[^>]*>(.*)</svg>\s*$', svg, re.S).group(1)
+cfg = {'house': house, 'date': day.isoformat(), 'dateLabel': f'{day.day}. {day.month}. {day.year}', 'frame': FRAME, 'near': NEAR, 'span': SPAN}
+hs = [[h['x'], h['y'], h['w'], h['h'], h['kind'], h['nums']] for h in houses]
+page = (ROOT / 'game.html').read_text()
+for k, v in (('__CFG__', json.dumps(cfg, ensure_ascii=False)), ('__HOUSES__', json.dumps(hs, ensure_ascii=False, separators=(',', ':')))):
+    assert '</' not in v; page = page.replace(k, v, 1)
+page = page.replace('__MAP__', inner, 1)
+pathlib.Path(a.out).write_text(page)
+print(f'{a.out}: house no. {house} for {day.isoformat()} ({len(page) // 1024} KB)')
