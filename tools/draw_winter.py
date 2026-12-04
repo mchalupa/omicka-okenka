@@ -360,6 +360,110 @@ for i, col in enumerate(['#f2c94c', '#f2c94c', '#d23b33']):
     q1, q2 = polyline_at(line_, start + i * step - CL / 2), polyline_at(line_, start + i * step + CL / 2)
     if q1 and q2: add(max(q1[1], q2[1]) + 2, car_side(q1[:2], q2[:2], col, i == 2))
 
+# ---------- things placed by grid cell (user's directions) ----------
+def free_spot(c, margin=30, pref=None):
+    """Point in grid cell c farthest from buildings, roads and landmarks (optionally biased towards pref=(fx, fy) in 0..1)."""
+    x0, y0, x1, y1 = cell_box(c); best = None
+    for i in range(13):
+        for j in range(13):
+            x, y = x0 + margin + (x1 - x0 - 2 * margin) * i / 12, y0 + margin + (y1 - y0 - 2 * margin) * j / 12
+            if on_road(x, y, 22): continue
+            d = min([math.hypot(x - b[1], y - b[2]) for b in D['b']] + [math.hypot(x - a, y - b) + 30 for a, b in lm_pts] + [400])
+            if pref: d -= 120 * math.hypot((x - x0) / (x1 - x0) - pref[0], (y - y0) / (y1 - y0) - pref[1])
+            if best is None or d > best[0]: best = (d, x, y)
+    return best[1], best[2]
+KEEP_OUT = []          # (x, y, r): no house icons or trees here
+def herd(c, kinds, spread=34, pref=None, anchor=None):
+    cx_, cy_ = anchor or free_spot(c, pref=pref); out = []
+    for k, (fn, args, dx, dy) in enumerate(kinds):
+        x, y = cx_ + dx * spread, cy_ + dy * spread
+        add(y, scaled(x, y, 2.3, fn(x, y, *args))); out.append((x, y))
+    KEEP_OUT.append((cx_, cy_, spread * 2.2))
+    return out
+
+# football pitch in E9, on the real recreation ground (snow-covered, lines still showing)
+PCX, PCY, PANG, PW, PH = 1450, 1936, -38, 118, 72
+flat.append(f'<g transform="translate({PCX} {PCY}) rotate({PANG})">'
+            f'<rect x="{-PW/2-8}" y="{-PH/2-8}" width="{PW+16}" height="{PH+16}" rx="10" fill="#dfeaf3"/>'
+            f'<rect x="{-PW/2}" y="{-PH/2}" width="{PW}" height="{PH}" fill="#cfe3c8"/>'
+            + ''.join(f'<rect x="{-PW/2 + i*PW/8:.1f}" y="{-PH/2}" width="{PW/16:.1f}" height="{PH}" fill="#c3dbbb"/>' for i in range(8))
+            + f'<rect x="{-PW/2}" y="{-PH/2}" width="{PW}" height="{PH}" fill="none" stroke="#fff" stroke-width="3"/>'
+            f'<path d="M0 {-PH/2}V{PH/2}" stroke="#fff" stroke-width="3"/><circle r="11" fill="none" stroke="#fff" stroke-width="3"/>'
+            f'<rect x="{-PW/2}" y="-17" width="18" height="34" fill="none" stroke="#fff" stroke-width="3"/><rect x="{PW/2-18}" y="-17" width="18" height="34" fill="none" stroke="#fff" stroke-width="3"/></g>')
+def goal(x, y):
+    return (f'<path d="M{x-9:.1f} {y:.1f}V{y-11:.1f}H{x+9:.1f}V{y:.1f}" fill="none" stroke="#fff" stroke-width="2.4"/>'
+            f'<path d="M{x-9:.1f} {y-11:.1f}l3 3h12l3-3M{x-6:.1f} {y-8:.1f}V{y:.1f}M{x+6:.1f} {y-8:.1f}V{y:.1f}" fill="none" stroke="#b9c9d8" stroke-width="1"/>')
+ca, sa = math.cos(math.radians(PANG)), math.sin(math.radians(PANG))
+for sgn in (-1, 1):
+    gx, gy = PCX + sgn * PW / 2 * ca, PCY + sgn * PW / 2 * sa
+    add(gy, scaled(gx, gy, 2.0, goal(gx, gy)))
+KEEP_OUT.append((PCX, PCY, 78))
+add(PCY + 6, scaled(PCX + 8, PCY + 6, 2.2, '<circle cx="{0}" cy="{1}" r="3.2" fill="#fff" stroke="{2}" stroke-width="1"/><path d="M{0} {3}l1.6 1.4-.6 2h-2l-.6-2z" fill="{2}"/>'.format(PCX + 8, PCY + 3, INK, PCY + 1.4)))
+
+# radio transmitter tower in C3, where the tree by the end of the road was
+C3_TREES = [t for t in sprites if isinstance(t[1], tuple) and in_cell('C3', t[1][1], t[1][2])]
+TX, TY = (C3_TREES[0][1][1], C3_TREES[0][1][2]) if C3_TREES else free_spot('C3')
+sprites[:] = [t for t in sprites if t not in C3_TREES]
+def tower(x, y):
+    H_, w0 = 64, 9
+    s = f'<ellipse cx="{x+10:.1f}" cy="{y+1.5:.1f}" rx="16" ry="3" fill="{SHADOW}" opacity=".6"/>'
+    for k in range(8):   # red/white bands of a tapering lattice mast
+        t0, t1 = k / 8, (k + 1) / 8; wa, wb = w0 * (1 - t0 * .78), w0 * (1 - t1 * .78)
+        ya, yb = y - H_ * t0, y - H_ * t1
+        s += f'<path d="M{x-wa:.1f} {ya:.1f}L{x-wb:.1f} {yb:.1f}H{x+wb:.1f}L{x+wa:.1f} {ya:.1f}z" fill="{"#d23b33" if k % 2 == 0 else "#fff"}" stroke="{INK}" stroke-width=".8"/>'
+        s += f'<path d="M{x-wa:.1f} {ya:.1f}L{x+wb:.1f} {yb:.1f}M{x+wa:.1f} {ya:.1f}L{x-wb:.1f} {yb:.1f}" stroke="{INK}" stroke-width=".6" opacity=".55"/>'
+    yt = y - H_
+    s += (f'<path d="M{x:.1f} {yt:.1f}v-12" stroke="{INK}" stroke-width="1.6"/><circle cx="{x:.1f}" cy="{yt-13:.1f}" r="2.4" fill="#ff5a4a"/><circle cx="{x:.1f}" cy="{yt-13:.1f}" r="5" fill="#ff5a4a" opacity=".3"/>'
+          f'<rect x="{x-7:.1f}" y="{yt+10:.1f}" width="5" height="9" rx="2" fill="#e6edf3" stroke="{INK}" stroke-width=".8"/><rect x="{x+2:.1f}" y="{yt+20:.1f}" width="5" height="9" rx="2" fill="#e6edf3" stroke="{INK}" stroke-width=".8"/>'
+          + ''.join(f'<path d="M{x+side*13:.1f} {yt-4-k*5:.1f}q{side*5:.1f} 5 0 10" fill="none" stroke="#9fb0c0" stroke-width="1.2" stroke-linecap="round"/>' for side in (-1, 1) for k in range(1))
+          + f'<rect x="{x-10:.1f}" y="{y-9:.1f}" width="14" height="9" fill="#c9c2b8"/><path d="M{x-11:.1f} {y-9:.1f}h16l-2-3h-12z" fill="#fff"/>')
+    return s
+add(TY, scaled(TX, TY, 2.2, tower(TX, TY)))
+KEEP_OUT.append((TX, TY, 30))
+
+# animals
+def horse(x, y, body, patch=None, mane='#3b2a20', flip=1):
+    p = ''
+    if patch:
+        p = (f'<path d="M-9-15q4-4 9-1q2 5-3 7q-5 1-6-6z" fill="{patch}"/><path d="M4-16q5-2 8 2q-1 5-6 5z" fill="{patch}"/>'
+             f'<path d="M14-22q4-3 6 1l-3 5z" fill="{patch}"/>')
+    return (f'<g transform="translate({x:.1f} {y:.1f}) scale({flip} 1)"><ellipse cx="0" cy="1" rx="15" ry="2.4" fill="{SHADOW}" opacity=".6"/>'
+            f'<path d="M-10-10v10M-6-10v10M7-10v10M11-10v10" stroke="{body}" stroke-width="2.8" stroke-linecap="round"/>'
+            f'<path d="M-10 -1v1M-6-1v1M7-1v1M11-1v1" stroke="#3b2a20" stroke-width="3" stroke-linecap="round"/>'
+            f'<path d="M-14-16q-6 3-5 12" fill="none" stroke="{mane}" stroke-width="3" stroke-linecap="round"/>'
+            f'<ellipse cx="0" cy="-14" rx="14" ry="7" fill="{body}"/>{p}'
+            f'<path d="M9-17L15-29q3-4 6-1l4 6q1 3-2 4l-6-1-3 6z" fill="{body}"/>'
+            f'<path d="M14-28q-4 4-6 11" fill="none" stroke="{mane}" stroke-width="3" stroke-linecap="round"/><path d="M17-31l1-4 2 4z" fill="{body}"/>'
+            f'<circle cx="20" cy="-27" r="1" fill="#2a1d14"/><path d="M14-15h4" stroke="#fff" stroke-width="1.4" opacity=".0"/></g>')
+def fallow_deer(x, y, flip=1):
+    spots = ''.join(f'<circle cx="{sx}" cy="{sy}" r="1.3" fill="#fff8ec"/>' for sx, sy in [(-8, -15), (-4, -16), (0, -15), (4, -16), (-6, -12), (-1, -12), (3, -12.5)])
+    return (f'<g transform="translate({x:.1f} {y:.1f}) scale({flip} 1)"><ellipse cx="0" cy="1" rx="13" ry="2.2" fill="{SHADOW}" opacity=".6"/>'
+            f'<path d="M-8-9v9M-5-9v9M5-9v9M8-9v9" stroke="#a8673a" stroke-width="2.2" stroke-linecap="round"/>'
+            f'<ellipse cx="0" cy="-13" rx="12" ry="6" fill="#b8733f"/><ellipse cx="0" cy="-9.5" rx="9" ry="2.2" fill="#f3e2c8"/>{spots}'
+            f'<path d="M-12-15q-3 0-2 4" fill="none" stroke="#fff8ec" stroke-width="2.4" stroke-linecap="round"/><path d="M-12.5-15.5q-1.5 1-1 3.5" stroke="#2a1d14" stroke-width="1"/>'
+            f'<path d="M8-16l5-10q2-2 4 0l3 4q0 2-2 2h-4l-3 5z" fill="#b8733f"/><circle cx="16.5" cy="-23.5" r=".9" fill="#2a1d14"/>'
+            f'<path d="M13-26q-3-6-1-10M13-31l-4-2M13-34l-3-3" fill="none" stroke="#8a5a3a" stroke-width="1.6" stroke-linecap="round"/>'
+            f'<path d="M12-35q-4-4 0-7q3 2 3 6z" fill="#c9a27a"/><path d="M15-26q2-7 6-9M17-31l4 0" fill="none" stroke="#8a5a3a" stroke-width="1.6" stroke-linecap="round"/>'
+            f'<path d="M20-35q4-3 6 1q-3 3-6 1z" fill="#c9a27a"/></g>')
+
+def sheep(x, y, flip=1, wool=('#b27c52', '#c48d60', '#d6a275'), face='#3b2a20'):
+    w1, w2, w3 = wool
+    fluff = ''.join(f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="{c}"/>' for cx, cy, r, c in
+                    [(-6, -10, 6, w1), (0, -13, 6.5, w2), (6, -10, 6, w1), (-3, -7, 6, w2), (4, -7, 6, w2), (-1, -15.5, 4, w3), (-6, -12.5, 2.6, w3)])
+    return (f'<g transform="translate({x:.1f} {y:.1f}) scale({flip} 1)"><ellipse cx="1" cy="0.5" rx="12" ry="2.2" fill="{SHADOW}" opacity=".6"/>'
+            f'<path d="M-6 -3v3M-2 -3v3M3 -3v3M7 -3v3" stroke="#3b2a20" stroke-width="1.8" stroke-linecap="round"/>{fluff}'
+            f'<path d="M0-19q-6 1-6 4q3-2 6-2q3 0 6 2q0-3-6-4z" fill="#fff"/>'
+            f'<ellipse cx="11" cy="-12" rx="3.6" ry="4.4" fill="{face}"/><ellipse cx="8.4" cy="-14.5" rx="2" ry="1" fill="{face}" transform="rotate(-30 8.4 -14.5)"/>'
+            f'<circle cx="12.2" cy="-13" r=".8" fill="#fff"/></g>')
+WHITE = ('#e9eef3', '#ffffff', '#ffffff')
+hx0, hy0, hx1, hy1 = cell_box('H7')
+herd('H7', [(sheep, (1,), -1.2, -.4), (sheep, (-1,), .3, .5), (sheep, (1,), 1.3, -.7)], anchor=((hx0 + hx1) / 2, hy1 - 8))
+herd('I8', [(horse, ('#ffffff', '#8b5a35', '#8b5a35', 1), 0, 0)])
+herd('G10', [(horse, ('#8b5a35', None, '#3b2a20', 1), -.7, -.2), (horse, ('#a0663c', None, '#3b2a20', -1), .8, .35)], pref=(.6, .5))
+herd('H11', [(sheep, (1, WHITE, '#3b4a5c'), -1, -.3), (sheep, (-1, WHITE, '#3b4a5c'), 0, .4), (sheep, (1, WHITE, '#3b4a5c'), .9, -.5),
+             (sheep, (-1, WHITE, '#3b4a5c'), .2, -1.1), (fallow_deer, (-1,), 2.3, .2)])
+sprites[:] = [t for t in sprites if not (isinstance(t[1], tuple) and any(math.hypot(t[1][1] - kx, t[1][2] - ky) < kr for kx, ky, kr in KEEP_OUT))]
+
 # houses: footprints grouped on a coarse grid, then nudged off the (now wide) roads
 cells = {}
 for b in D['b']:
@@ -373,7 +477,7 @@ for k, (sx_, sy_, A, n, barns) in sorted(cells.items(), key=lambda kv: -kv[1][2]
     if any(math.hypot(x - lx, y - ly) < 80 for lx, ly in lm_pts): continue
     w = max(32, min(44, 22 + A ** .5 * .45))
     x, y = off_road(x, y, w * .45)
-    if in_cell('H7', x, y): continue   # sheep pasture instead of buildings
+    if in_cell('H7', x, y) or any(math.hypot(x - kx, y - ky) < kr + w * .5 for kx, ky, kr in KEEP_OUT): continue   # pastures, pitch, tower
     if any(math.hypot(x - px, y - py) < w * .9 for px, py in placed): continue
     placed.append((x, y))
     add(y + 4, shed(x, y + 4, min(48, 28 + A ** .5 * .4)) if barns == n else house(x, y + 4, w, rnd.choice([0, 0, 1, 2])))
@@ -411,17 +515,14 @@ x, y = mpts[int(len(mpts) * .35)]; add(y + 6, scaled(x, y + 6, 2.1, plough(x, y 
 
 # sledders: removed for now, to be placed where the user says (sledder() is kept above)
 
-def sheep(x, y, flip=1):
-    wool = ''.join(f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="{c}"/>' for cx, cy, r, c in
-                   [(-6, -10, 6, '#b27c52'), (0, -13, 6.5, '#c48d60'), (6, -10, 6, '#b27c52'), (-3, -7, 6, '#c48d60'), (4, -7, 6, '#c48d60'), (-1, -15.5, 4, '#d6a275'), (-6, -12.5, 2.6, '#d6a275')])
-    return (f'<g transform="translate({x:.1f} {y:.1f}) scale({flip} 1)"><ellipse cx="1" cy="0.5" rx="12" ry="2.2" fill="{SHADOW}" opacity=".6"/>'
-            f'<path d="M-6 -3v3M-2 -3v3M3 -3v3M7 -3v3" stroke="#3b2a20" stroke-width="1.8" stroke-linecap="round"/>{wool}'
-            f'<path d="M0-19q-6 1-6 4q3-2 6-2q3 0 6 2q0-3-6-4z" fill="#fff"/>'
-            f'<ellipse cx="11" cy="-12" rx="3.6" ry="4.4" fill="#3b2a20"/><ellipse cx="8.4" cy="-14.5" rx="2" ry="1" fill="#3b2a20" transform="rotate(-30 8.4 -14.5)"/>'
-            f'<circle cx="12.2" cy="-13" r=".8" fill="#fff"/></g>')
-hx0, hy0, hx1, hy1 = cell_box('H7'); hcx, hcy = (hx0 + hx1) / 2, (hy0 + hy1) / 2
-for dx, dy, fl in ((-42, -18, 1), (14, 18, -1), (48, -30, 1)):
-    add(hcy + dy, scaled(hcx + dx, hcy + dy, 2.3, sheep(hcx + dx, hcy + dy, fl)))
+def band_edge(x):
+    """y of the forest band's lower edge; lifted over C2-D2 so that field stays visible."""
+    edge = Y0 + 260; fx0, fx1 = cell_box('C2')[0] + 10, cell_box('D2')[2] - 10
+    k = 0 if x < fx0 - 90 or x > fx1 + 90 else 1 if fx0 <= x <= fx1 else (1 - min(abs(x - fx0), abs(x - fx1)) / 90)
+    k = k * k * (3 - 2 * k)
+    return edge - 118 * k + 14 * math.sin(x / 55)
+# map trees hidden behind the old band would now float in the sky: drop those above the band edge
+sprites[:] = [t for t in sprites if not (isinstance(t[1], tuple) and t[1][2] < band_edge(t[1][1]) + 20)]
 
 # ---------- render sprites ----------
 out_sprites = []
@@ -442,13 +543,13 @@ def hills(ridge, amp, n, col, seed, bottom):
     return f'<path d="{d}L{pts[-1][0]:.0f} {pts[-1][1]:.0f}L{pts[-1][0]:.0f} {bottom}z" fill="{col}"/>'
 def hill_band():
     top, edge = Y0, Y0 + 260
-    wave = f'M{X0-80} {edge}'
-    for i in range(12):
-        x1 = X0 - 80 + (i + .5) * (VW + 160) / 12; x2 = X0 - 80 + (i + 1) * (VW + 160) / 12
-        wave += f'Q{x1:.0f} {edge + (30 if i % 2 else -12)} {x2:.0f} {edge}'
+    edge_at = band_edge
+    xs_ = [X0 - 80 + i * 20 for i in range(int((VW + 160) / 20) + 1)]
+    wave = 'M' + 'L'.join(f'{x:.0f} {edge_at(x):.1f}' for x in xs_)
     s = f'<clipPath id="hb"><path d="{wave}V{top-60}H{X0-80}z"/></clipPath><g clip-path="url(#hb)">'
     s += f'<rect x="{X0-80}" y="{top-60}" width="{VW+160}" height="420" fill="{SKY}"/>'
     s += hills(top + 125, 95, 4, '#dfeaf4', 3, edge + 60) + hills(top + 180, 80, 6, '#edf3f9', 5, edge + 60) + hills(top + 232, 50, 9, SNOW, 8, edge + 60)
+    s = s.replace(f'V{top-60}H{X0-80}z"/></clipPath>', f'L{X0+VW+80} {top-60}H{X0-80}z"/></clipPath>', 1)
     # the wooded hills north of the village: three rows of trees, mostly broadleaf, back to front
     r = random.Random(4); rows = []
     for y0, y1, h0, h1, gap in ((top + 118, top + 150, 30, 40, 30), (top + 165, top + 205, 42, 54, 34), (top + 212, top + 262, 52, 66, 40)):
@@ -457,9 +558,11 @@ def hill_band():
             if r.random() < .88: rows.append((r.uniform(y0, y1), x + r.uniform(-8, 8), r.uniform(h0, h1)))
             x += gap * r.uniform(.7, 1.2)
     s += '</g>'
-    s += (f'<defs><linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{SNOW}"/><stop offset=".55" stop-color="{SNOW}" stop-opacity=".85"/>'
-          f'<stop offset="1" stop-color="{SNOW}" stop-opacity="0"/></linearGradient></defs><rect x="{X0-80}" y="{edge-40}" width="{VW+160}" height="130" fill="url(#fade)"/>')
-    for y, x, h in sorted(rows): s += pine(x, y, h) if r.random() < .15 else leaf(x, y, h * .95)
+    s += (f'<defs><filter id="soft" x="-5%" y="-50%" width="110%" height="200%"><feGaussianBlur stdDeviation="12"/></filter></defs>'
+          f'<path d="{wave}" fill="none" stroke="{SNOW}" stroke-width="46" filter="url(#soft)"/>')
+    for y, x, h in sorted(rows):
+        if y > edge_at(x) + 4: continue
+        s += pine(x, y, h) if r.random() < .15 else leaf(x, y, h * .95)
     return s
 def cloud(x, y, s):
     return f'<g transform="translate({x} {y}) scale({s})"><path d="M-30 12a12 12 0 0 1 6-20a16 16 0 0 1 30-6a12 12 0 0 1 22 8a10 10 0 0 1 2 18z" fill="#fff"/><path d="M-30 12h60" stroke="#d3e2ef" stroke-width="2"/></g>'
