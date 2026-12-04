@@ -58,6 +58,11 @@ button:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
 .log{margin:0;padding:0;list-style:none;font-size:15px;border-top:2px solid var(--line)}
 .log li{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
 .log li span:last-child{white-space:nowrap;font-weight:800;font-variant-numeric:tabular-nums}
+.compass{position:absolute;left:12px;bottom:12px;width:68px;height:68px;pointer-events:none;filter:drop-shadow(0 3px 0 #2d2418)}
+.steps{display:grid;grid-template-columns:1fr 1fr;gap:6px;font:600 15px/1.2 Fredoka,sans-serif}
+.steps span{border-radius:10px;padding:7px 10px;background:var(--line);color:var(--soft);text-align:center}
+.steps span.on{background:var(--sun);color:#2d2418;box-shadow:inset 0 0 0 2px #2d2418}
+.steps span.ok{background:var(--grass);color:#2d2418}
 .foot{margin-top:auto;font-size:13px;color:var(--soft)}
 .foot a{color:inherit}
 .end{text-align:center;border:2px solid var(--ink);border-radius:16px;padding:16px;background:light-dark(#fff3cf,#33452a)}
@@ -80,6 +85,8 @@ h1,.sub,.log,.foot,.stats{display:none}
 .fb .word{font-size:22px}
 .fb .thermo{grid-column:1/-1}
 .acts button{min-height:40px}
+.steps{font-size:13px}.steps span{padding:4px 6px}
+.compass{width:52px;height:52px}
 .badge b{font-size:20px}
 }
 </style>
@@ -90,10 +97,12 @@ h1,.sub,.log,.foot,.stats{display:none}
 <div class="badge"><b>Omice</b><span>okres Brno-venkov</span></div>
 <div class="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="zfit" aria-label="Show whole map">⤢</button></div>
 <div class="toast" id="toast"></div>
+<svg class="compass" viewBox="-34 -34 68 68" aria-hidden="true"><circle r="27" fill="#fffdf6" stroke="#2d2418" stroke-width="2.5"/><circle r="21" fill="none" stroke="#e4d8bd" stroke-width="1.5"/><path d="M0-22L5 0 0 22-5 0z" fill="#fffdf6" stroke="#2d2418" stroke-width="1.5"/><path d="M0-22L5 0H-5z" fill="#e8332a" stroke="#2d2418" stroke-width="1.5"/><path d="M-22 0L0-4 22 0 0 4z" fill="#2d2418" opacity=".25"/><circle r="2.5" fill="#2d2418"/><text y="-25" text-anchor="middle" font-size="11" font-family="Fredoka,sans-serif" font-weight="700" fill="#2d2418" stroke="#fffdf6" stroke-width="4" paint-order="stroke">N</text></svg>
 </div>
 <aside>
-<div><h1>Find it in Omice</h1><p class="sub">Tap the map where you think the place is. Each tap tells you how close you are.</p></div>
+<div><h1>Find it in Omice</h1><p class="sub">First pick the part of the village, then the map flies in and hot-and-cold clues lead you to the exact spot.</p></div>
 <div class="seg" role="group" aria-label="Game mode"><button id="mLand" aria-pressed="true">Landmarks</button><button id="mSpot" aria-pressed="false">Mystery spots</button></div>
+<div class="steps" id="steps"></div>
 <div id="card"></div>
 <div class="fb" id="fb"></div>
 <div class="stats"><div><b id="sRound">1/10</b><span>round</span></div><div><b id="sTaps">0</b><span>taps</span></div><div><b id="sScore">0</b><span>score</span></div></div>
@@ -108,7 +117,7 @@ const D=JSON.parse(document.getElementById('data').textContent);
 const svg=document.getElementById('map'),stage=document.getElementById('stage');
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const ROUNDS=10,FOUND=40;
+const ROUNDS=10,FOUND=35;
 // ---------- icons (24x24) ----------
 const IC={
 church:'<path d="M12 2v4M10 4h4" stroke="#2d2418" stroke-width="1.6"/><path d="M7 12l5-6 5 6v10H7z" fill="#fff3dc" stroke="#2d2418" stroke-width="1.4"/><path d="M3 22v-7l4-3v10M21 22v-7l-4-3v10" fill="#e0663f" stroke="#2d2418" stroke-width="1.4"/><path d="M10.5 22v-4a1.5 1.5 0 013 0v4" fill="#2d2418"/>',
@@ -137,12 +146,40 @@ D.b.forEach((b,i)=>{const k=b[0],a=b.slice(1),d=poly(a);let cx=0,cy=0,n=a.length
  const col=k==='church'?'#fff3dc':k==='barn'?'#a7adb0':roofs[(a[0]*7+a[1]*3)%4];(groups[col]=groups[col]||[]).push(d);shadow+=d;
  if(k!=='barn'){let s='';for(let j=0;j<a.length;j+=2)s+=(j?'L':'M')+(cx+(a[j]-cx)*.45-.6).toFixed(1)+' '+(cy+(a[j+1]-cy)*.45-.8).toFixed(1);hi+=s+'Z'}});
 const ch=D.poi[0];
+// ---------- village parts: Voronoi cells around hand-placed seeds, with hand-drawn wobbly borders ----------
+const PARTS=[
+ {n:'Vinohrady',x:1930,y:1130,c:'#ffb3c7'},{n:'Studýnka',x:1480,y:1300,c:'#ffd88a'},{n:'Střed',x:1680,y:1530,c:'#fff06b'},
+ {n:'Dolny',x:1950,y:1680,c:'#b7e3ff'},{n:'Tetčická',x:1440,y:1800,c:'#d9c2ff'},{n:'Borky',x:1540,y:2090,c:'#ffc59e'},
+ {n:'Nádraží',x:1330,y:2380,c:'#c4f0a8'},{n:'Rybníky',x:900,y:1700,c:'#9fe3e8'},{n:'Lom',x:1950,y:2750,c:'#eed9c4'},
+ {n:'Sever',x:1250,y:520,c:'#e9f5a0'},{n:'Východ',x:2450,y:1700,c:'#f7c8ef'}];
+const partAt=(x,y)=>{let b=0,bd=1e18;PARTS.forEach((p,i)=>{const d=(x-p.x)**2+(y-p.y)**2;if(d<bd){bd=d;b=i}});return b};
+const half=(poly,a,b)=>{const mx=(a.x+b.x)/2,my=(a.y+b.y)/2,nx=b.x-a.x,ny=b.y-a.y,f=p=>(p[0]-mx)*nx+(p[1]-my)*ny,out=[];
+ for(let i=0;i<poly.length;i++){const p=poly[i],q=poly[(i+1)%poly.length],fp=f(p),fq=f(q);if(fp<=0)out.push(p);if((fp<0)!==(fq<0)&&fp!==fq){const t=fp/(fp-fq);out.push([p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t])}}return out};
+const onEdge=(p,q)=>(p[0]===0&&q[0]===0)||(p[1]===0&&q[1]===0)||(p[0]===D.w&&q[0]===D.w)||(p[1]===D.h&&q[1]===D.h);
+const wob=(p,q)=>{if(onEdge(p,q))return[];const rev=p[0]>q[0]||(p[0]===q[0]&&p[1]>q[1]);if(rev)[p,q]=[q,p];
+ const len=Math.hypot(q[0]-p[0],q[1]-p[1]),n=Math.max(2,Math.round(len/55)),amp=Math.min(13,len*.07),nx=-(q[1]-p[1])/len,ny=(q[0]-p[0])/len;
+ let s=(p[0]*73856093^p[1]*19349663^q[0]*83492791^q[1]*2654435)>>>0||1;const rnd=()=>(s=s*16807%2147483647)/2147483647;
+ const pts=[];for(let i=1;i<n;i++){const t=i/n,o=(rnd()*2-1)*amp*Math.sin(Math.PI*t)*1.4;pts.push([Math.round(p[0]+(q[0]-p[0])*t+nx*o),Math.round(p[1]+(q[1]-p[1])*t+ny*o)])}
+ return rev?pts.reverse():pts};
+PARTS.forEach((a,i)=>{let c=[[0,0],[D.w,0],[D.w,D.h],[0,D.h]];PARTS.forEach((b,j)=>{if(j!==i)c=half(c,a,b)});
+ c=c.map(p=>[Math.round(p[0]),Math.round(p[1])]);const w=[];c.forEach((p,k)=>{w.push(p,...wob(p,c[(k+1)%c.length]))});
+ a.poly=w;a.d='M'+w.map(p=>p.join(' ')).join('L')+'Z';const xs=c.map(p=>p[0]),ys=c.map(p=>p[1]);a.box=[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]});
+// ---------- little cartoon extras: a train at the halt, ducks on the big pond ----------
+const stn=D.poi.find(p=>p[0]==='train'),pond=D.poi.find(p=>p[0]==='pond');let trn={x:stn[3],y:stn[4],a:0},bd=1e18;
+D.rail.forEach(a=>{for(let i=2;i<a.length;i+=2){const ax=a[i-2],ay=a[i-1],dx=a[i]-ax,dy=a[i+1]-ay,l2=dx*dx+dy*dy||1,t=Math.max(0,Math.min(1,((stn[3]-ax)*dx+(stn[4]-ay)*dy)/l2)),px=ax+dx*t,py=ay+dy*t,d=(px-stn[3])**2+(py-stn[4])**2;
+ if(d<bd){bd=d;trn={x:px,y:py,a:Math.atan2(dy,dx)*180/Math.PI}}}});
+const car=(x,f,sh)=>`<rect x="${x}" y="-4.5" width="14" height="9" rx="2.5" ${sh?'fill="#2b2a1a" opacity=".3"':`fill="${f}" stroke="#2d2418" stroke-width=".9"`}/>${sh?'':`<rect x="${x+2}" y="-1.2" width="10" height="2.4" rx="1" fill="#fff" opacity=".55"/>`}`;
+const train=`<g transform="translate(${trn.x.toFixed(1)} ${trn.y.toFixed(1)}) rotate(${trn.a.toFixed(1)}) scale(1.7)"><g transform="translate(1.2 1.6)">${car(-22,0,1)+car(-7,0,1)+car(8,0,1)}</g>${car(-22,'#ffc93c')+car(-7,'#ffc93c')+car(8,'#e8332a')}</g>`;
+const duck=(x,y,s)=>`<g transform="translate(${x} ${y}) scale(${s})"><path d="M-9 3q6 4 14 0" fill="none" stroke="#bfeaff" stroke-width="1.2"/><ellipse cx="0" cy="0" rx="6" ry="3.6" fill="#fffdf6" stroke="#2d2418" stroke-width=".8"/><circle cx="5" cy="-3" r="2.6" fill="#2f8f4a" stroke="#2d2418" stroke-width=".8"/><path d="M7.4-3.4l3 .8-3 .9z" fill="#ff8a3d"/></g>`;
+const ducks=[[-30,-12,1.7],[8,6,1.5],[30,-18,1.6]].map(d=>duck(pond[3]+d[0],pond[4]+d[1],d[2])).join('');
 const farmPat=(id,bg,st,rot)=>`<pattern id="${id}" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(${rot})"><rect width="9" height="9" fill="${bg}"/><rect width="9" height="3" fill="${st}"/></pattern>`;
 const fp=['f1','f2','f3','f4'];
+const NS='vector-effect="non-scaling-stroke"';
 svg.innerHTML=`<defs>${farmPat('f1','#f2d36b','#e3bf4c',20)}${farmPat('f2','#c3e07a','#aed062',-35)}${farmPat('f3','#e2c18a','#d2ab6c',70)}${farmPat('f4','#d9e98a','#c4da6b',-5)}
 <pattern id="al" width="14" height="14" patternUnits="userSpaceOnUse"><rect width="14" height="14" fill="#c6e48a"/><rect x="1" y="1" width="5" height="5" fill="#a9d36a"/><rect x="8" y="8" width="5" height="5" fill="#e3d08a"/></pattern>
 <pattern id="cm" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#b6d98e"/><path d="M4 1.5v4M2.6 2.8h2.8" stroke="#8a7c68" stroke-width=".8"/></pattern>
 <pattern id="wv" width="24" height="10" patternUnits="userSpaceOnUse"><path d="M2 5q3-3 6 0t6 0" fill="none" stroke="#bfeaff" stroke-width="1.2"/></pattern>
+<pattern id="xx" width="16" height="16" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="16" height="16" fill="#6f665a" fill-opacity=".45"/><rect width="16" height="5" fill="#2d2418" fill-opacity=".25"/></pattern>
 <g id="t"><ellipse cx=".35" cy=".55" rx="1" ry=".75" fill="#2b4a1f" opacity=".28"/><circle r="1" fill="#3f8f3a" stroke="#22501f" stroke-width=".12"/><circle cx="-.3" cy="-.32" r=".5" fill="#69b955"/></g>
 <clipPath id="cl"><rect width="${D.w}" height="${D.h}"/></clipPath></defs>
 <g clip-path="url(#cl)">
@@ -154,31 +191,43 @@ ${lay(L.orchard,'fill="#b2dc78"')}${lay(L.cem,'fill="url(#cm)" stroke="#7d6d58" 
 ${lay(L.ind,'fill="#d6d0c2"')}${lay(L.quarry,'fill="#cfc4b4" stroke="#9c8e7b" stroke-width="2" stroke-dasharray="6 4"')}
 ${lay(L.forest,'fill="#5aa847" stroke="#3a7a32" stroke-width="2"')}${lay(L.scrub,'fill="#8cc25e"')}
 ${lines(D.stream,'stroke="#2e8fc7" stroke-width="5"')}${lines(D.stream,'stroke="#5ec2f0" stroke-width="3"')}
-${lay(D.water,'fill="#5ec2f0" stroke="#2e8fc7" stroke-width="2"')}${lay(D.water,'fill="url(#wv)"')}
+${lay(D.water,'fill="#5ec2f0" stroke="#2e8fc7" stroke-width="2"')}${lay(D.water,'fill="url(#wv)"')}${ducks}
 ${lines(H.track,'stroke="#c8a66a" stroke-width="2.6" stroke-dasharray="7 5"')}${lines(H.path,'stroke="#a5864f" stroke-width="1.4" stroke-dasharray="2 4"')}
 ${lines(H.svc,'stroke="#6b5a45" stroke-width="5"')}${lines(H.res,'stroke="#6b5a45" stroke-width="8"')}${lines(H.main,'stroke="#6b5a45" stroke-width="11"')}
 ${lines(H.svc,'stroke="#fff8e6" stroke-width="3"')}${lines(H.res,'stroke="#fff8e6" stroke-width="5.6"')}${lines(H.main,'stroke="#ffe7a1" stroke-width="8.4"')}
 ${lines(D.rail,'stroke="#4a3d30" stroke-width="5"')}${lines(D.rail,'stroke="#fffbe9" stroke-width="2" stroke-dasharray="6 6" stroke-linecap="butt"')}
-${lines(H.platform,'stroke="#b7aa95" stroke-width="5"')}
+${lines(H.platform,'stroke="#b7aa95" stroke-width="5"')}${train}
 <path d="${shadow}" fill="#2b2a1a" opacity=".28" transform="translate(2.2 2.8)"/>
-${Object.entries(groups).map(([c,ds])=>`<path d="${ds.join('')}" fill="${c}" stroke="#4a2a1c" stroke-width=".9" stroke-linejoin="round"/>`).join('')}
+${Object.entries(groups).map(([c,ds])=>`<path d="${ds.join('')}" fill="${c}" stroke="#4a2a1c" stroke-width="1.1" stroke-linejoin="round"/>`).join('')}
 <path d="${hi}" fill="#fff" opacity=".22"/>
 <g transform="translate(${ch[3]} ${ch[4]-6})"><circle r="5.5" fill="#8fa4b4" stroke="#2d2418" stroke-width="1"/><path d="M0-14v9M-3-11h6" stroke="#2d2418" stroke-width="1.6"/></g>
 ${D.trees.map(t=>`<use href="#t" transform="translate(${t[0]} ${t[1]}) scale(${t[2]/2})"/>`).join('')}
 <g id="labels">${D.labels.map(l=>`<text transform="translate(${l[1]} ${l[2]}) rotate(${l[3]})" text-anchor="middle" dy=".35em" fill="#4a3a28">${esc(l[0])}</text>`).join('')}</g>
+<g id="pf">${PARTS.map(p=>`<path d="${p.d}"/>`).join('')}</g>
+<g id="bd"><path d="${PARTS.map(p=>p.d).join('')}" fill="none" stroke="#fffbe9" stroke-width="7" stroke-linejoin="round" ${NS}/><path d="${PARTS.map(p=>p.d).join('')}" fill="none" stroke="#2d2418" stroke-width="2.6" stroke-dasharray="9 7" stroke-linecap="round" stroke-linejoin="round" ${NS}/></g>
 </g>
-<g id="hint"></g><g id="pins"></g>`;
-const labels=$('labels'),pinsG=$('pins'),hintG=$('hint');
-// ---------- view: pan & zoom ----------
-let W=1,Hh=1,ppm=.3,cx=D.w/2,cy=D.h/2,fit=.3;
-const resize=()=>{const r=stage.getBoundingClientRect();W=r.width||1;Hh=r.height||1;const nf=Math.min(W/D.w,Hh/D.h);if(ppm<=fit*1.001)ppm=nf;fit=nf;view()};
+<path id="dim" fill-rule="evenodd" fill="#24301a" opacity=".55" d=""/>
+<path id="sel" fill="none" stroke="#ffc93c" stroke-width="6" stroke-linejoin="round" ${NS} d=""/>
+<g id="hint"></g><g id="pins"></g><g id="banners"></g>`;
+const labels=$('labels'),pinsG=$('pins'),hintG=$('hint'),bannG=$('banners'),pfG=$('pf'),dimP=$('dim'),selP=$('sel'),bdG=$('bd');
+// ---------- view: pan, zoom and camera flights ----------
+let W=1,Hh=1,ppm=.3,cx=D.w/2,cy=D.h/2,fit=.3,anim=0;
+const resize=()=>{const r=stage.getBoundingClientRect();W=r.width||1;Hh=r.height||1;fit=Math.min(W/D.w,Hh/D.h);view()};
 const clampV=()=>{ppm=Math.min(Math.max(ppm,fit*.9),8);cx=Math.min(Math.max(cx,0),D.w);cy=Math.min(Math.max(cy,0),D.h)};
 function view(){clampV();const vw=W/ppm,vh=Hh/ppm;svg.setAttribute('viewBox',`${cx-vw/2} ${cy-vh/2} ${vw} ${vh}`);
- const fs=13/ppm;labels.style.display=fs>34?'none':'';labels.setAttribute('font-size',fs.toFixed(1));labels.setAttribute('stroke-width',(4/ppm).toFixed(1));scalePins()}
+ const fs=13/ppm;labels.style.display=fs>34?'none':'';labels.setAttribute('font-size',fs.toFixed(1));labels.setAttribute('stroke-width',(4/ppm).toFixed(1));scaleAll()}
 const toMap=(sx,sy)=>{const r=svg.getBoundingClientRect();return[cx+(sx-r.left-W/2)/ppm,cy+(sy-r.top-Hh/2)/ppm]};
 const zoomAt=(f,sx,sy)=>{const[mx,my]=toMap(sx,sy);const r=svg.getBoundingClientRect();ppm*=f;clampV();cx=mx-(sx-r.left-W/2)/ppm;cy=my-(sy-r.top-Hh/2)/ppm;view()};
+const boxView=(x0,y0,x1,y1,pad)=>{pad=pad??Math.min(40,W*.06);return{x:(x0+x1)/2,y:(y0+y1)/2,p:Math.min((W-2*pad)/(x1-x0),(Hh-2*pad)/(y1-y0))}};
+const OVER=[700,380,2650,2950];
+function fly(v,ms=900){cancelAnimationFrame(anim);const tp=Math.min(8,Math.max(fit*.9,v.p));
+ if(ms===0||matchMedia('(prefers-reduced-motion: reduce)').matches){cx=v.x;cy=v.y;ppm=tp;view();return}
+ const x0=cx,y0=cy,p0=Math.log(ppm),p1=Math.log(tp),t0=performance.now();
+ const step=now=>{const t=Math.min(1,(now-t0)/ms),e=t<.5?4*t*t*t:1-((-2*t+2)**3)/2;cx=x0+(v.x-x0)*e;cy=y0+(v.y-y0)*e;ppm=Math.exp(p0+(p1-p0)*e);view();if(t<1)anim=requestAnimationFrame(step)};anim=requestAnimationFrame(step)}
+const overview=ms=>fly(boxView(...OVER),ms);
+const partView=(i,ms)=>{const b=PARTS[i].box,x0=Math.max(b[0],OVER[0]-300),y0=Math.max(b[1],OVER[1]-300),x1=Math.min(b[2],OVER[2]+300),y1=Math.min(b[3],OVER[3]+300);fly(boxView(x0,y0,x1,y1),ms)};
 const P=new Map();let moved=0,pinch=null;
-stage.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;stage.setPointerCapture(e.pointerId);P.set(e.pointerId,{x:e.clientX,y:e.clientY});if(P.size===1)moved=0;else moved=99;pinch=null});
+stage.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;cancelAnimationFrame(anim);stage.setPointerCapture(e.pointerId);P.set(e.pointerId,{x:e.clientX,y:e.clientY});if(P.size===1)moved=0;else moved=99;pinch=null});
 stage.addEventListener('pointermove',e=>{const p=P.get(e.pointerId);if(!p)return;
  if(P.size===1){const dx=e.clientX-p.x,dy=e.clientY-p.y;moved+=Math.abs(dx)+Math.abs(dy);if(moved>8){cx-=dx/ppm;cy-=dy/ppm;view()}}
  else if(P.size===2){const[a,b]=[...P.values()];const d0=Math.hypot(a.x-b.x,a.y-b.y);p.x=e.clientX;p.y=e.clientY;const[c,dd]=[...P.values()];const d1=Math.hypot(c.x-dd.x,c.y-dd.y);
@@ -186,56 +235,76 @@ stage.addEventListener('pointermove',e=>{const p=P.get(e.pointerId);if(!p)return
  p.x=e.clientX;p.y=e.clientY});
 const up=e=>{if(!P.has(e.pointerId))return;P.delete(e.pointerId);if(P.size===0&&moved<=8&&e.type==='pointerup')tap(...toMap(e.clientX,e.clientY));pinch=null};
 stage.addEventListener('pointerup',up);stage.addEventListener('pointercancel',up);
-stage.addEventListener('wheel',e=>{e.preventDefault();zoomAt(Math.exp(-e.deltaY*.0015),e.clientX,e.clientY)},{passive:false});
+stage.addEventListener('wheel',e=>{e.preventDefault();cancelAnimationFrame(anim);zoomAt(Math.exp(-e.deltaY*.0015),e.clientX,e.clientY)},{passive:false});
 const ctr=()=>{const r=svg.getBoundingClientRect();return[r.left+W/2,r.top+Hh/2]};
-$('zin').onclick=()=>zoomAt(1.6,...ctr());$('zout').onclick=()=>zoomAt(1/1.6,...ctr());$('zfit').onclick=()=>{ppm=fit;cx=D.w/2;cy=D.h/2;view()};
+$('zin').onclick=()=>zoomAt(1.6,...ctr());$('zout').onclick=()=>zoomAt(1/1.6,...ctr());$('zfit').onclick=()=>S&&S.st===2?partView(S.tg[S.i].p,500):overview(500);
 // ---------- game ----------
 const SPOTS=[];['res','main','svc'].forEach(k=>(H[k]||[]).forEach(a=>{for(let i=0;i<a.length;i+=2)if(a[i]>1050&&a[i]<2250&&a[i+1]>950&&a[i+1]<2500)SPOTS.push([a[i],a[i+1]])}));
 const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
-let best=0;try{best=+localStorage.getItem('omice-best')||0}catch(_){}
+let best=0;try{best=+localStorage.getItem('omice-best2')||0}catch(_){}
 let S;
-const mkTargets=mode=>mode==='land'?shuffle(D.poi).slice(0,ROUNDS).map(p=>({k:p[0],n:p[1],ds:p[2],x:p[3],y:p[4]}))
- :shuffle(SPOTS).slice(0,ROUNDS).map((p,i)=>({k:'chest',n:'Mystery spot '+(i+1),ds:'A secret spot somewhere on the village streets. Only the hot-and-cold clues will lead you there.',x:p[0],y:p[1]}));
-function newGame(mode){S={mode,tg:mkTargets(mode),i:0,taps:[],score:0,done:false,found:false,hint:null,log:[]};render()}
-const heat=d=>Math.max(0,Math.min(1,1-Math.log(Math.max(d,FOUND)/FOUND)/Math.log(2500/FOUND)));
+const mkTargets=mode=>(mode==='land'?shuffle(D.poi).slice(0,ROUNDS).map(p=>({k:p[0],n:p[1],ds:p[2],x:p[3],y:p[4]}))
+ :shuffle(SPOTS).slice(0,ROUNDS).map((p,i)=>({k:'chest',n:'Mystery spot '+(i+1),ds:'A secret spot on the village streets, found by hot-and-cold clues alone.',x:p[0],y:p[1]}))).map(t=>({...t,p:partAt(t.x,t.y)}));
+const fresh=()=>({st:1,wrong:[],taps:[],found:false,gave:false,hint:null,lastWrong:null});
+function newGame(mode){S={mode,tg:mkTargets(mode),i:0,score:0,done:false,log:[],...fresh()};render();overview(600)}
+const heat=d=>Math.max(0,Math.min(1,1-Math.log(Math.max(d,FOUND)/FOUND)/Math.log(1200/FOUND)));
 const hcol=t=>`hsl(${Math.round(215*(1-t))} 85% ${t>.5?52:50}%)`;
-const word=d=>d<=FOUND?'Found it!':d<100?'Burning hot!':d<200?'Hot':d<400?'Warm':d<700?'Cool':d<1200?'Cold':'Freezing';
+const word=d=>d<=FOUND?'Found it!':d<70?'Burning hot!':d<130?'Hot':d<220?'Warm':d<350?'Cool':d<600?'Cold':'Freezing';
 const fmt=d=>d>=1000?(d/1000).toFixed(1)+' km':Math.round(d/5)*5+' m';
-let toastT;const toast=s=>{const t=$('toast');t.textContent=s;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),1600)};
-function tap(x,y){if(!S||S.done||S.found)return;const t=S.tg[S.i];const d=Math.hypot(x-t.x,y-t.y);const prev=S.taps.length?S.taps[S.taps.length-1].d:null;
+const DIRS=['east','south-east','south','south-west','west','north-west','north','north-east'];
+const dirTo=(fx,fy,tx,ty)=>DIRS[(Math.round(Math.atan2(ty-fy,tx-fx)/(Math.PI/4))+8)%8];
+const points=()=>Math.max(10,100-15*S.wrong.length-10*Math.max(0,S.taps.length-1)-(S.hint?25:0));
+let toastT;const toast=s=>{const t=$('toast');t.textContent=s;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),1800)};
+function tap(x,y){if(!S||S.done||S.found||S.gave)return;const t=S.tg[S.i],pi=partAt(x,y),pn=PARTS[pi].n;
+ if(S.st===1){
+  if(S.wrong.includes(pi)){toast(`${pn} is already ruled out`);return}
+  if(pi===t.p){S.st=2;render();partView(pi);toast(`Yes, it's in ${pn}!`);return}
+  S.wrong.push(pi);S.lastWrong={p:pi,dir:dirTo(PARTS[pi].x,PARTS[pi].y,t.x,t.y)};render();return}
+ if(pi!==t.p){toast(`Tap inside ${PARTS[t.p].n}`);return}
+ const d=Math.hypot(x-t.x,y-t.y),prev=S.taps.length?S.taps[S.taps.length-1].d:null;
  S.taps.push({x:Math.round(x),y:Math.round(y),d:Math.round(d),prev});
- if(d<=FOUND){S.found=true;const pts=Math.max(10,100-12*(S.taps.length-1)-(S.hint?25:0));S.score+=pts;S.log.push([t.n,pts]);toast(`Found in ${S.taps.length} tap${S.taps.length>1?'s':''}! +${pts}`)}
+ if(d<=FOUND){S.found=true;const pts=points();S.score+=pts;S.log.push([t.n,pts]);toast(`Found it! +${pts}`)}
  render()}
-function scalePins(){const k=1/ppm;pinsG.querySelectorAll('[data-x]').forEach(g=>g.setAttribute('transform',`translate(${g.dataset.x} ${g.dataset.y}) scale(${k})`));drawHint()}
+function scaleAll(){const k=1/ppm;svg.querySelectorAll('[data-x]').forEach(g=>g.setAttribute('transform',`translate(${g.dataset.x} ${g.dataset.y}) scale(${k})`));drawHint()}
+function drawParts(){const t=S.tg[S.i],zoomed=S.st===2&&!S.done;
+ [...pfG.children].forEach((el,i)=>{const w=S.wrong.includes(i);el.setAttribute('fill',zoomed?'none':w?'url(#xx)':PARTS[i].c);el.setAttribute('fill-opacity',w?1:.3)});
+ dimP.setAttribute('d',zoomed?`M-4000-4000H${D.w+4000}V${D.h+4000}H-4000Z${PARTS[t.p].d}`:'');selP.setAttribute('d',zoomed?PARTS[t.p].d:'');bdG.style.display=zoomed?'none':'';
+ const k=1/ppm;bannG.innerHTML=zoomed?'':PARTS.map((p,i)=>{const w=Math.round(p.n.length*8.6+22),x=S.wrong.includes(i);
+  return`<g data-x="${p.x}" data-y="${p.y}" transform="translate(${p.x} ${p.y}) scale(${k})"><rect x="${-w/2}" y="-11" width="${w}" height="26" rx="9" fill="#2d2418"/><rect x="${-w/2}" y="-14" width="${w}" height="26" rx="9" fill="${x?'#d8d0c4':p.c}" stroke="#2d2418" stroke-width="2"/><text y="4.5" text-anchor="middle" font-size="15" style="stroke:none;font-family:Fredoka,sans-serif;font-weight:600" fill="${x?'#7d7468':'#2d2418'}">${esc(p.n)}</text>${x?`<path d="M-10-12l20 20M10-12l-20 20" stroke="#2d2418" stroke-width="7" stroke-linecap="round"/><path d="M-10-12l20 20M10-12l-20 20" stroke="#e8332a" stroke-width="4" stroke-linecap="round"/>`:''}</g>`}).join('')}
 function drawPins(){if(!S)return;const k=1/ppm,t=S.tg[S.i];let h='';
- S.taps.forEach((p,i)=>{const last=i===S.taps.length-1,c=hcol(heat(p.d));
+ if(!S.done){S.taps.forEach((p,i)=>{const last=i===S.taps.length-1,c=hcol(heat(p.d));
   h+=`<g data-x="${p.x}" data-y="${p.y}" transform="translate(${p.x} ${p.y}) scale(${k})" opacity="${last?1:.75}">${last&&!S.found?`<circle class="ring" r="4" fill="none" stroke="${c}" stroke-width="3"/>`:''}<circle r="${last?8:6}" fill="${c}" stroke="#2d2418" stroke-width="2.5"/>${last&&!S.found?`<text y="-16" text-anchor="middle" font-size="15" stroke-width="4" fill="#2d2418">${fmt(p.d)}</text>`:''}</g>`});
- if(S.found||S.gave)h+=`<g data-x="${t.x}" data-y="${t.y}" transform="translate(${t.x} ${t.y}) scale(${k})"><g class="pop"><path d="M0 0c-6-10-16-16-16-27a16 16 0 0132 0c0 11-10 17-16 27z" fill="#ffc93c" stroke="#2d2418" stroke-width="2.5"/><g transform="translate(-11 -38) scale(.92)">${IC[t.k]||IC.chest}</g></g><circle class="ring" r="4" fill="none" stroke="#ffc93c" stroke-width="4"/><text y="18" text-anchor="middle" font-size="16" stroke-width="5" fill="#2d2418">${esc(t.n)}</text></g>`;
+ if(S.found||S.gave)h+=`<g data-x="${t.x}" data-y="${t.y}" transform="translate(${t.x} ${t.y}) scale(${k})"><g class="pop"><path d="M0 0c-6-10-16-16-16-27a16 16 0 0132 0c0 11-10 17-16 27z" fill="#ffc93c" stroke="#2d2418" stroke-width="2.5"/><g transform="translate(-11 -38) scale(.92)">${IC[t.k]||IC.chest}</g></g><circle class="ring" r="4" fill="none" stroke="#ffc93c" stroke-width="4"/><text y="18" text-anchor="middle" font-size="16" stroke-width="5" fill="#2d2418">${esc(t.n)}</text></g>`}
  pinsG.innerHTML=h;drawHint()}
 function drawHint(){if(!S)return;const k=1/ppm;
- hintG.innerHTML=S.hint&&!S.found&&!S.gave?`<circle cx="${S.hint[0]}" cy="${S.hint[1]}" r="${S.hint[2]}" fill="#ffc93c" fill-opacity=".18" stroke="#2d2418" stroke-width="${2.5*k}" stroke-dasharray="${10*k} ${7*k}"/>`:''}
-function render(){const t=S.tg[S.i];
+ hintG.innerHTML=S.hint&&!S.found&&!S.gave&&!S.done?`<circle cx="${S.hint[0]}" cy="${S.hint[1]}" r="${S.hint[2]}" fill="#ffc93c" fill-opacity=".22" stroke="#2d2418" stroke-width="${2.5*k}" stroke-dasharray="${10*k} ${7*k}"/>`:''}
+const thermo=v=>`<div class="thermo"><i style="left:${v}%"></i></div>`;
+function render(){const t=S.tg[S.i],fb=$('fb');
  $('mLand').setAttribute('aria-pressed',S.mode==='land');$('mSpot').setAttribute('aria-pressed',S.mode==='spot');
- if(S.done){const nb=S.score>best;if(nb){best=S.score;try{localStorage.setItem('omice-best',best)}catch(_){}}
-  $('card').innerHTML=`<div class="end">Final score<b>${S.score}</b>${nb?'New best!':'Best so far: '+best}</div>`;$('fb').innerHTML='';
+ if(S.done){const nb=S.score>best;if(nb){best=S.score;try{localStorage.setItem('omice-best2',best)}catch(_){}}
+  $('card').innerHTML=`<div class="end">Final score<b>${S.score}</b>${nb?'New best!':'Best so far: '+best}</div>`;fb.innerHTML='';$('steps').innerHTML='';
   $('bNext').textContent='Play again';$('bNext').disabled=false;$('bHint').disabled=$('bGive').disabled=true}
- else{$('card').innerHTML=`<div class="target">${icon(t.k)}<small>${S.mode==='land'?'Find this place':'Find the hidden spot'}</small><b>${esc(t.n)}</b><p>${esc(S.found||S.gave?t.ds:S.mode==='land'?'Zoom in if you need to. You need to land within 40 m.':'Start anywhere and follow the clues.')}</p></div>`;
+ else{const over=S.found||S.gave,pn=PARTS[t.p].n;
+  $('steps').innerHTML=`<span class="${S.st===1?'on':'ok'}">1. Pick the part</span><span class="${S.st===2&&!over?'on':over?'ok':''}">2. Pinpoint it</span>`;
+  $('card').innerHTML=`<div class="target">${icon(t.k)}<small>${S.mode==='land'?'Find this place':'Find the hidden spot'}</small><b>${esc(t.n)}</b><p>${esc(over?t.ds:S.st===1?'First, which part of the village is it in?':`It is in ${pn}. Land within ${FOUND} m of it.`)}</p></div>`;
   const l=S.taps[S.taps.length-1];
-  if(!l&&!S.gave)$('fb').innerHTML=`<div class="word">Tap to guess</div><div class="dist">Drag to move, pinch or scroll to zoom.</div><div class="thermo"><i style="left:0%"></i></div>`;
-  else if(S.gave)$('fb').innerHTML=`<div class="word">Here it was</div><div class="dist">No points this round.</div><div class="thermo"><i style="left:100%"></i></div>`;
-  else{const tr=l.prev==null||S.found?'':l.d<l.prev-10?'Warmer than your last tap.':l.d>l.prev+10?'Colder than your last tap.':'About the same as before.';
-   $('fb').innerHTML=`<div class="word" style="color:${S.found?'inherit':hcol(heat(l.d))}">${word(l.d)}</div><div class="dist">${S.found?esc(t.ds):`<b>${fmt(l.d)}</b> away. ${tr}`}</div><div class="thermo"><i style="left:${(heat(l.d)*100).toFixed(1)}%"></i></div>`}
-  const over=S.found||S.gave;$('bNext').textContent=S.i===ROUNDS-1?'See score':'Next place';$('bNext').disabled=!over;$('bHint').disabled=over||!!S.hint;$('bGive').disabled=over}
- $('sRound').textContent=`${Math.min(S.i+1,ROUNDS)}/${ROUNDS}`;$('sTaps').textContent=S.taps.length;$('sScore').textContent=S.score;
+  if(S.gave)fb.innerHTML=`<div class="word">Here it was</div><div class="dist">It was in ${esc(pn)}. No points this round.</div>`;
+  else if(S.st===1&&!S.lastWrong)fb.innerHTML=`<div class="word">Which part?</div><div class="dist">Tap a coloured part of the map. Each wrong part costs 15 points.</div>`;
+  else if(S.st===1){const w=S.lastWrong;fb.innerHTML=`<div class="word" style="color:#e8332a">Not in ${esc(PARTS[w.p].n)}</div><div class="dist">Look further <b>${w.dir}</b> of it.</div>`}
+  else if(!l)fb.innerHTML=`<div class="word">Now pinpoint it</div><div class="dist">Tap inside ${esc(pn)}. Each tap says how hot you are.</div>${thermo(0)}`;
+  else{const tr=l.prev==null||S.found?'':l.d<l.prev-8?'Warmer than your last tap.':l.d>l.prev+8?'Colder than your last tap.':'About the same as before.';
+   fb.innerHTML=`<div class="word" style="color:${S.found?'inherit':hcol(heat(l.d))}">${word(l.d)}</div><div class="dist">${S.found?`Worth <b>+${S.log[S.log.length-1][1]}</b> points.`:`<b>${fmt(l.d)}</b> away. ${tr}`}</div>${thermo((heat(l.d)*100).toFixed(1))}`}
+  $('bNext').textContent=S.i===ROUNDS-1?'See score':'Next place';$('bNext').disabled=!over;$('bHint').disabled=over||!!S.hint||S.st===1;$('bGive').disabled=over}
+ $('sRound').textContent=`${Math.min(S.i+1,ROUNDS)}/${ROUNDS}`;$('sTaps').textContent=S.wrong.length+S.taps.length;$('sScore').textContent=S.score;
  $('log').innerHTML=S.log.map(r=>`<li><span>${esc(r[0])}</span><span>${r[1]?'+'+r[1]:'0'}</span></li>`).join('');
- drawPins()}
-$('bNext').onclick=()=>{if(S.done)return newGame(S.mode);if(S.i===ROUNDS-1){S.done=true;return render()}S.i++;S.taps=[];S.found=false;S.gave=false;S.hint=null;render()};
-$('bGive').onclick=()=>{S.gave=true;S.log.push([S.tg[S.i].n,0]);render()};
-$('bHint').onclick=()=>{const t=S.tg[S.i],a=Math.random()*6.283,r=Math.random()*170;S.hint=[Math.round(t.x+Math.cos(a)*r),Math.round(t.y+Math.sin(a)*r),250];
- const k=Math.min(W,Hh)/600;ppm=Math.max(fit,Math.min(k,8));cx=S.hint[0];cy=S.hint[1];view();render();toast('It is somewhere in the yellow circle')};
+ drawParts();drawPins()}
+$('bNext').onclick=()=>{if(S.done)return newGame(S.mode);if(S.i===ROUNDS-1){S.done=true;render();return overview()}S.i++;Object.assign(S,fresh());render();overview()};
+$('bGive').onclick=()=>{const t=S.tg[S.i];S.gave=true;S.log.push([t.n,0]);if(S.st===1){S.st=2;partView(t.p)}render()};
+$('bHint').onclick=()=>{const t=S.tg[S.i],a=Math.random()*6.283,r=Math.random()*70;S.hint=[Math.round(t.x+Math.cos(a)*r),Math.round(t.y+Math.sin(a)*r),110];
+ fly({x:S.hint[0],y:S.hint[1],p:Math.min(W,Hh)/420},700);render();toast('It is somewhere in the yellow circle')};
 $('mLand').onclick=()=>S.mode!=='land'&&newGame('land');$('mSpot').onclick=()=>S.mode!=='spot'&&newGame('spot');
-const start=data=>{if(data&&data.tg){S=data}else newGame('land');new ResizeObserver(resize).observe(stage);resize();
- if(!(data&&data.tg)){ppm=Math.max(fit,Math.min(W/1100,Hh/1500));cx=1640;cy=1600;view()}render()};
+const start=data=>{new ResizeObserver(resize).observe(stage);resize();
+ if(data&&data.tg){S=data;render();S.st===2&&!S.done?partView(S.tg[S.i].p,0):overview(0)}else{newGame('land');overview(0)}};
 window.claude?.hot?.snapshot?.(()=>S);
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
 }
