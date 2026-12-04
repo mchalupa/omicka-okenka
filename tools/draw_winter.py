@@ -379,7 +379,7 @@ def pub(x, y):
             f'<path d="M{x+28:.1f} {y-19:.1f}q3 0 3 3t-3 3" fill="none" stroke="{INK}" stroke-width=".9"/>'
             f'<rect x="{x-14:.1f}" y="{y-54:.1f}" width="28" height="8" rx="2" fill="#2f6b3a"/><text x="{x:.1f}" y="{y-48:.1f}" font-size="5.4" text-anchor="middle" fill="#fff" font-family="Fredoka,Nunito,sans-serif" font-weight="700">HOSPODA</text>')
 LANDMARKS = [('Obchod Enapo', shop, (-52, -6)), ('Hospoda Womická', pub, (18, -20)), ('Kostel sv. Jakuba', church, (-70, 16)), ('Obecní úřad', townhall, (-128, -10)), ('Hasičská zbrojnice', firestation, (6, 14)),
-             ('Sokolovna', sokolovna, (58, -60)), ('Zastávka Omice', halt, (72, -4)), ('Občerstvení U přejezdu', kiosk, (-6, 12)),
+             ('Sokolovna', sokolovna, (58, -60)), ('Zastávka Omice', halt, (104, -2)), ('Občerstvení U přejezdu', kiosk, (-6, 12)),
              ]
 LK = 2.3
 lm_pts = []
@@ -396,9 +396,9 @@ add(KGY + 40, scaled(KGX + 4, KGY + 40, 1.6, slide(KGX + 4, KGY + 40)))
 add(KGY + 30, scaled(KGX - 30, KGY + 30, 1.6, sandbox(KGX - 30, KGY + 30)))
 lm_pts += [(KGX, KGY), (KGX - 12, KGY + 45)]
 sx, sy = POI['Zastávka Omice']
-# footbridge: straddles the track just above the station shelter
-_fb = min(((math.hypot(x - (sx + 0), y - (sy - 100)), x, y) for r_ in rail for (ax, ay), (bx, by) in zip(r_, r_[1:]) for x, y in [(ax + (bx - ax) * t / 20, ay + (by - ay) * t / 20) for t in range(21)]))
-FBX, FBY = _fb[1], _fb[2] + 18
+# footbridge: straddles the track where Nádražní street meets it
+_fb = min(((math.hypot(x - 1379, y - 2434), x, y) for r_ in rail for (ax, ay), (bx, by) in zip(r_, r_[1:]) for x, y in [(ax + (bx - ax) * t / 20, ay + (by - ay) * t / 20) for t in range(21)]))
+FBX, FBY = _fb[1], _fb[2] + 14
 # train: cars laid along the real track (seen from above), each turned to the local rail direction
 def polyline_at(p, dist):
     for (ax, ay), (bx, by) in zip(p, p[1:]):
@@ -489,11 +489,11 @@ for r_ in rail:
         l = math.hypot(bx - ax, by - ay)
         for t in (0, .5):
             px_, py_ = ax + (bx - ax) * t, ay + (by - ay) * t
-            cand.append((math.hypot(px_ - sx, py_ - sy), r_, acc + l * t))
+            cand.append((math.hypot(px_ - (sx + 120), py_ - (sy + 190)), r_, acc + l * t))   # south of the station, clear of the footbridge
         acc += l
 _, line_, s0 = min(cand, key=lambda c: c[0])
 total = sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(line_, line_[1:]))
-step = 60; start = s0 + 150 if s0 + 150 + 3 * step < total else max(0, s0 - 150 - 3 * step)
+step = 60; start = max(0, min(total - 3 * step, s0 - step))
 CL = step - 7
 for i, col in enumerate(['#f2c94c', '#f2c94c', '#d23b33']):
     q1, q2 = polyline_at(line_, start + i * step - CL / 2), polyline_at(line_, start + i * step + CL / 2)
@@ -756,6 +756,7 @@ for k, ns in numbers.items():
         sprites[:] = [t for t in sprites if not (isinstance(t[1], tuple) and math.hypot(t[1][1] - shx, t[1][2] - shy) < 60)]
 
 NUM_LABELS = []
+SHOW_NUMBERS = False   # house-number labels on the grid image: switched off on request
 for k, ns in numbers.items():
     if k not in icon_of: continue
     ns = sorted(set(ns), key=numkey); x, y, w = icon_of[k]
@@ -895,7 +896,7 @@ for i in range(GC):
         lab = f'{"ABCDEFGHIJ"[i]}{j+1}'; x, y = X0 + i * cw + 6, Y0 + j * ch + 6
         g += (f'<rect x="{x:.1f}" y="{y:.1f}" width="{14+len(lab)*12}" height="26" rx="6" fill="#1d3347" opacity=".78"/>'
               f'<text x="{x+7+len(lab)*6:.1f}" y="{y+19:.1f}" text-anchor="middle" font-size="18" fill="#fff" font-family="Nunito,Arial,sans-serif" font-weight="800">{lab}</text>')
-for x, y, t in NUM_LABELS:
+for x, y, t in NUM_LABELS if SHOW_NUMBERS else []:
     tw = 6.2 * len(t) + 8
     g += (f'<rect x="{x-tw/2:.1f}" y="{y:.1f}" width="{tw:.1f}" height="14" rx="4" fill="#fff" stroke="#1d3347" stroke-width="1" opacity=".92"/>'
           f'<text x="{x:.1f}" y="{y+10.6:.1f}" text-anchor="middle" font-size="10.5" fill="#1d3347" font-family="Nunito,Arial,sans-serif" font-weight="800">{t}</text>')
