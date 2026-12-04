@@ -136,6 +136,8 @@ flat.append(lines(rail, 'stroke="#fff" stroke-width="34"') + lines(rail, f'strok
 svc, res, main = roads('svc', 4), roads('res', 5), roads('main', 6)
 THIN_RES = {0}   # Nádražní, the street through grid cell E11: drawn narrower on request
 svc += [w for i, w in enumerate(res) if i in THIN_RES]; res = [w for i, w in enumerate(res) if i not in THIN_RES]
+THIN_MAIN = {6}  # the road looping round the sports ground (E9-F10): residential width, so the pitches fit between
+res += [w for i, w in enumerate(main) if i in THIN_MAIN]; main = [w for i, w in enumerate(main) if i not in THIN_MAIN]
 RW = {'svc': 22, 'res': 40, 'main': 52}
 flat.append(lines(svc, f'stroke="{ROAD_EDGE}" stroke-width="{RW["svc"]+10}"') + lines(res, f'stroke="{ROAD_EDGE}" stroke-width="{RW["res"]+14}"') + lines(main, f'stroke="{ROAD_EDGE}" stroke-width="{RW["main"]+16}"'))
 flat.append(lines(svc + res + main, f'stroke="{SNOW_SH}" stroke-width="0"'))
@@ -381,49 +383,113 @@ def herd(c, kinds, spread=34, pref=None, anchor=None):
     KEEP_OUT.append((cx_, cy_, spread * 2.2))
     return out
 
-# football pitch in E9, on the real recreation ground (snow-covered, lines still showing)
-PCX, PCY, PANG, PW, PH = 1450, 1936, -38, 118, 72
-flat.append(f'<g transform="translate({PCX} {PCY}) rotate({PANG})">'
-            f'<rect x="{-PW/2-8}" y="{-PH/2-8}" width="{PW+16}" height="{PH+16}" rx="10" fill="#dfeaf3"/>'
-            f'<rect x="{-PW/2}" y="{-PH/2}" width="{PW}" height="{PH}" fill="#cfe3c8"/>'
-            + ''.join(f'<rect x="{-PW/2 + i*PW/8:.1f}" y="{-PH/2}" width="{PW/16:.1f}" height="{PH}" fill="#c3dbbb"/>' for i in range(8))
-            + f'<rect x="{-PW/2}" y="{-PH/2}" width="{PW}" height="{PH}" fill="none" stroke="#fff" stroke-width="3"/>'
-            f'<path d="M0 {-PH/2}V{PH/2}" stroke="#fff" stroke-width="3"/><circle r="11" fill="none" stroke="#fff" stroke-width="3"/>'
-            f'<rect x="{-PW/2}" y="-17" width="18" height="34" fill="none" stroke="#fff" stroke-width="3"/><rect x="{PW/2-18}" y="-17" width="18" height="34" fill="none" stroke="#fff" stroke-width="3"/></g>')
-def goal(x, y):
-    return (f'<path d="M{x-9:.1f} {y:.1f}V{y-11:.1f}H{x+9:.1f}V{y:.1f}" fill="none" stroke="#fff" stroke-width="2.4"/>'
-            f'<path d="M{x-9:.1f} {y-11:.1f}l3 3h12l3-3M{x-6:.1f} {y-8:.1f}V{y:.1f}M{x+6:.1f} {y-8:.1f}V{y:.1f}" fill="none" stroke="#b9c9d8" stroke-width="1"/>')
-ca, sa = math.cos(math.radians(PANG)), math.sin(math.radians(PANG))
-for sgn in (-1, 1):
-    gx, gy = PCX + sgn * PW / 2 * ca, PCY + sgn * PW / 2 * sa
-    add(gy, scaled(gx, gy, 2.0, goal(gx, gy)))
-KEEP_OUT.append((PCX, PCY, 78))
-add(PCY + 6, scaled(PCX + 8, PCY + 6, 2.2, '<circle cx="{0}" cy="{1}" r="3.2" fill="#fff" stroke="{2}" stroke-width="1"/><path d="M{0} {3}l1.6 1.4-.6 2h-2l-.6-2z" fill="{2}"/>'.format(PCX + 8, PCY + 3, INK, PCY + 1.4)))
+def road_gap(x, y):
+    """distance from (x, y) to the nearest drawn road edge (negative on the road)"""
+    best = 1e9
+    for (ax, ay), (bx, by), hw in SEGS:
+        dx, dy = bx - ax, by - ay; l2 = dx * dx + dy * dy or 1e-9
+        t = max(0, min(1, ((x - ax) * dx + (y - ay) * dy) / l2))
+        best = min(best, math.hypot(x - ax - dx * t, y - ay - dy * t) - hw)
+    return best
+def oblique(cx, cy, L, W, skew=.2, k=.5):
+    """pitch coordinates (u along, v across) -> map, seen from the south at an angle"""
+    return lambda u, v: (cx + u + v * skew, cy + v * k)
+def fits(P, L, W, gap):
+    return all(road_gap(*P(u * L / 2, v * W / 2)) > gap for u in (-1, -.5, 0, .5, 1) for v in (-1, 0, 1))
+def best_fit(c, L0, W0, gap, step=6, near=None):
+    """largest pitch (keeping the L:W ratio) that fits in grid cell c between the roads"""
+    x0, y0, x1, y1 = cell_box(c)
+    for sc in [1 - i * .05 for i in range(14)]:
+        L, W = L0 * sc, W0 * sc; cands = []
+        for cx in range(int(x0 - 40), int(x1 + 40), step):
+            for cy in range(int(y0), int(y1), step):
+                P = oblique(cx, cy, L, W)
+                if in_cell(c, cx, cy) and fits(P, L, W, gap): cands.append((road_gap(cx, cy), cx, cy))
+        if cands:
+            if near: cands = [(-math.hypot(cx - near[0], cy - near[1]), cx, cy) for _, cx, cy in cands]
+            _, cx, cy = max(cands); return cx, cy, L, W
+    raise SystemExit('nothing fits in ' + c)
+def pitch3d(cx, cy, L, W, goals=True, grass=('#cfe3c8', '#c3dbbb'), lw=3, slab=6):
+    """a snow-dusted pitch seen from the side: slab edge, mown stripes, lines, upright goals"""
+    P = oblique(cx, cy, L, W); q = lambda pts: 'M' + 'L'.join('%.1f %.1f' % P(u, v) for u, v in pts) + 'Z'
+    hl, hw_ = L / 2, W / 2
+    out = [f'<path d="{q([(-hl-6, -hw_-6), (hl+6, -hw_-6), (hl+6, hw_+6), (-hl-6, hw_+6)])}" fill="#dfeaf3"/>',
+           '<path d="M%.1f %.1fL%.1f %.1fl0 %d L%.1f %.1fz" fill="#c3d3e2"/>' % (*P(-hl-6, hw_+6), *P(hl+6, hw_+6), slab, P(-hl-6, hw_+6)[0], P(-hl-6, hw_+6)[1] + slab),
+           f'<path d="{q([(-hl, -hw_), (hl, -hw_), (hl, hw_), (-hl, hw_)])}" fill="{grass[0]}"/>']
+    n = 8
+    out += [f'<path d="{q([(-hl + i * L / n, -hw_), (-hl + (i + .5) * L / n, -hw_), (-hl + (i + .5) * L / n, hw_), (-hl + i * L / n, hw_)])}" fill="{grass[1]}"/>' for i in range(n)]
+    ln = f'fill="none" stroke="#fff" stroke-width="{lw}" stroke-linejoin="round"'
+    out.append(f'<path d="{q([(-hl, -hw_), (hl, -hw_), (hl, hw_), (-hl, hw_)])}" {ln}/>')
+    out.append('<path d="M%.1f %.1fL%.1f %.1f" %s/>' % (*P(0, -hw_), *P(0, hw_), ln))
+    if goals:
+        r = W * .15
+        out.append('<path d="M' + 'L'.join('%.1f %.1f' % P(r * math.cos(t / 12 * math.tau), r * math.sin(t / 12 * math.tau)) for t in range(12)) + f'Z" {ln}/>')
+        for sg in (-1, 1):
+            bw, bd = W * .24, L * .15
+            out.append(f'<path d="{q([(sg * hl, -bw), (sg * (hl - bd), -bw), (sg * (hl - bd), bw), (sg * hl, bw)])}" {ln}/>')
+    flat.append(''.join(out))
+    return P
+def goal3d(P, u, gw, gh, sg):
+    """upright goal frame at the end line u, opening towards the pitch centre"""
+    (ax, ay), (bx, by) = P(u, -gw / 2), P(u, gw / 2); (cx_, cy_), (dx_, dy_) = P(u + sg * gw * .35, -gw / 2), P(u + sg * gw * .35, gw / 2)
+    net = ''.join('<path d="M%.1f %.1fL%.1f %.1f" stroke="#c4d2df" stroke-width=".8"/>' % (ax + (bx - ax) * t, ay + (by - ay) * t - gh, cx_ + (dx_ - cx_) * t, cy_ + (dy_ - cy_) * t) for t in (.2, .4, .6, .8))
+    return (f'<path d="M{cx_:.1f} {cy_:.1f}L{ax:.1f} {ay-gh:.1f}L{bx:.1f} {by-gh:.1f}L{dx_:.1f} {dy_:.1f}z" fill="#ffffff" opacity=".55"/>{net}'
+            f'<path d="M{ax:.1f} {ay:.1f}V{ay-gh:.1f}L{bx:.1f} {by-gh:.1f}V{by:.1f}" fill="none" stroke="#fff" stroke-width="3.2" stroke-linejoin="round"/>'
+            f'<path d="M{ax:.1f} {ay:.1f}V{ay-gh:.1f}L{bx:.1f} {by-gh:.1f}V{by:.1f}" fill="none" stroke="{INK}" stroke-width=".8" opacity=".5"/>')
+
+# football pitch in E9: as big as fits between the roads, seen from the side
+PCX, PCY, PL, PW = best_fit('E9', 132, 84, -2, step=4)
+PP = pitch3d(PCX, PCY, PL, PW)
+for sg in (-1, 1):
+    gx, gy = PP(sg * PL / 2, 0); add(gy + PW * .1, goal3d(PP, sg * PL / 2, PW * .3, 13, -sg))
+for u, v in ((-1, -1), (1, -1), (-1, 1), (1, 1)):     # corner flags
+    fx, fy = PP(u * PL / 2, v * PW / 2); add(fy, f'<path d="M{fx:.1f} {fy:.1f}v-10" stroke="{INK}" stroke-width="1"/><path d="M{fx:.1f} {fy-10:.1f}l6 2-6 2z" fill="#f2c94c"/>')
+bx_, by_ = PP(PL * .12, PW * .1)
+add(by_, scaled(bx_, by_, 1.4, '<circle cx="{0}" cy="{1}" r="3.2" fill="#fff" stroke="{2}" stroke-width="1"/><path d="M{0} {3}l1.6 1.4-.6 2h-2l-.6-2z" fill="{2}"/>'.format(round(bx_, 1), round(by_ - 3, 1), INK, round(by_ - 4.6, 1))))
+KEEP_OUT.append((PCX, PCY, PL * .64))
+
+# F10: small (tennis) court and a playground between the roads, by the real sports ground
+CCX, CCY, CL, CW = best_fit('F10', 46, 26, -7, step=2, near=(1566, 2098))
+CP = pitch3d(CCX, CCY, CL, CW, goals=False, grass=('#d9c2a8', '#d2b99c'), lw=2, slab=4)
+(n1x, n1y), (n2x, n2y) = CP(0, -CW / 2 - 3), CP(0, CW / 2 + 3)
+add(n2y, f'<path d="M{n1x:.1f} {n1y-7:.1f}L{n2x:.1f} {n2y-7:.1f}" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path d="M{n1x:.1f} {n1y:.1f}V{n1y-8:.1f}L{n2x:.1f} {n2y-8:.1f}V{n2y:.1f}" fill="none" stroke="{INK}" stroke-width="1.4"/>'
+    f'<path d="M{n1x:.1f} {n1y-6:.1f}L{n2x:.1f} {n2y-6:.1f}M{n1x:.1f} {n1y-3:.1f}L{n2x:.1f} {n2y-3:.1f}" stroke="{INK}" stroke-width=".6" opacity=".6"/>')
+KEEP_OUT.append((CCX, CCY, CL * .6))
+PGX, PGY = max(((-math.hypot(x - CCX, y - CCY), x, y) for x in range(int(CCX - 60), int(CCX + 61), 2) for y in range(int(CCY + CW * .25 + 30), int(CCY + 90), 2)
+                if in_cell('F10', x, y) and min(road_gap(x + dx, y) for dx in (-14, 0, 17)) > -8))[1:]
+add(PGY, scaled(PGX, PGY, 1.6, playground(PGX, PGY)))
+KEEP_OUT.append((PGX, PGY, 34))
 
 # radio transmitter tower in C3, where the tree by the end of the road was
 C3_TREES = [t for t in sprites if isinstance(t[1], tuple) and in_cell('C3', t[1][1], t[1][2])]
 TX, TY = (C3_TREES[0][1][1], C3_TREES[0][1][2]) if C3_TREES else free_spot('C3')
 sprites[:] = [t for t in sprites if t not in C3_TREES]
 def tower(x, y):
-    H_, w0 = 64, 9
+    H_, w0 = 64, 9   # plain galvanised lattice mast
     s = f'<ellipse cx="{x+10:.1f}" cy="{y+1.5:.1f}" rx="16" ry="3" fill="{SHADOW}" opacity=".6"/>'
     for k in range(8):   # red/white bands of a tapering lattice mast
         t0, t1 = k / 8, (k + 1) / 8; wa, wb = w0 * (1 - t0 * .78), w0 * (1 - t1 * .78)
         ya, yb = y - H_ * t0, y - H_ * t1
-        s += f'<path d="M{x-wa:.1f} {ya:.1f}L{x-wb:.1f} {yb:.1f}H{x+wb:.1f}L{x+wa:.1f} {ya:.1f}z" fill="{"#d23b33" if k % 2 == 0 else "#fff"}" stroke="{INK}" stroke-width=".8"/>'
+        s += f'<path d="M{x-wa:.1f} {ya:.1f}L{x-wb:.1f} {yb:.1f}H{x+wb:.1f}L{x+wa:.1f} {ya:.1f}z" fill="{"#9ba7b3" if k % 2 == 0 else "#c5ced7"}" stroke="{INK}" stroke-width=".8"/>'
         s += f'<path d="M{x-wa:.1f} {ya:.1f}L{x+wb:.1f} {yb:.1f}M{x+wa:.1f} {ya:.1f}L{x-wb:.1f} {yb:.1f}" stroke="{INK}" stroke-width=".6" opacity=".55"/>'
     yt = y - H_
-    s += (f'<path d="M{x:.1f} {yt:.1f}v-12" stroke="{INK}" stroke-width="1.6"/><circle cx="{x:.1f}" cy="{yt-13:.1f}" r="2.4" fill="#ff5a4a"/><circle cx="{x:.1f}" cy="{yt-13:.1f}" r="5" fill="#ff5a4a" opacity=".3"/>'
+    s += (f'<path d="M{x:.1f} {yt:.1f}v-12" stroke="{INK}" stroke-width="1.6"/><circle cx="{x:.1f}" cy="{yt-13:.1f}" r="1.8" fill="#8995a1"/>'
           f'<rect x="{x-7:.1f}" y="{yt+10:.1f}" width="5" height="9" rx="2" fill="#e6edf3" stroke="{INK}" stroke-width=".8"/><rect x="{x+2:.1f}" y="{yt+20:.1f}" width="5" height="9" rx="2" fill="#e6edf3" stroke="{INK}" stroke-width=".8"/>'
           + ''.join(f'<path d="M{x+side*13:.1f} {yt-4-k*5:.1f}q{side*5:.1f} 5 0 10" fill="none" stroke="#9fb0c0" stroke-width="1.2" stroke-linecap="round"/>' for side in (-1, 1) for k in range(1))
           + f'<rect x="{x-10:.1f}" y="{y-9:.1f}" width="14" height="9" fill="#c9c2b8"/><path d="M{x-11:.1f} {y-9:.1f}h16l-2-3h-12z" fill="#fff"/>')
     return s
 add(TY, scaled(TX, TY, 2.2, tower(TX, TY)))
 KEEP_OUT.append((TX, TY, 30))
+g9b = cell_box('G9')      # a second, smaller mast in the top-left corner of G9
+T2X, T2Y = min(((math.hypot(x - g9b[0] - 22, y - g9b[1] - 30), x, y) for x in range(int(g9b[0]) + 8, int(g9b[0]) + 90, 3) for y in range(int(g9b[1]) + 14, int(g9b[1]) + 90, 3)
+                if road_gap(x, y) > 6 and road_gap(x - 12, y) > 4 and min(math.hypot(x - b[1], y - b[2]) for b in D['b']) > 26))[1:]
+add(T2Y, scaled(T2X, T2Y, 1.4, tower(T2X, T2Y)))
+KEEP_OUT.append((T2X, T2Y, 22))
 
 # animals
 def horse(x, y, body, patch=None, mane='#3b2a20', flip=1):
     p = ''
+    ol = f' stroke="#9fb0c0" stroke-width="1.1"' if body.lower() in ('#ffffff', '#f4f6f8') else ''
     if patch:
         p = (f'<path d="M-9-15q4-4 9-1q2 5-3 7q-5 1-6-6z" fill="{patch}"/><path d="M4-16q5-2 8 2q-1 5-6 5z" fill="{patch}"/>'
              f'<path d="M14-22q4-3 6 1l-3 5z" fill="{patch}"/>')
@@ -431,8 +497,8 @@ def horse(x, y, body, patch=None, mane='#3b2a20', flip=1):
             f'<path d="M-10-10v10M-6-10v10M7-10v10M11-10v10" stroke="{body}" stroke-width="2.8" stroke-linecap="round"/>'
             f'<path d="M-10 -1v1M-6-1v1M7-1v1M11-1v1" stroke="#3b2a20" stroke-width="3" stroke-linecap="round"/>'
             f'<path d="M-14-16q-6 3-5 12" fill="none" stroke="{mane}" stroke-width="3" stroke-linecap="round"/>'
-            f'<ellipse cx="0" cy="-14" rx="14" ry="7" fill="{body}"/>{p}'
-            f'<path d="M9-17L15-29q3-4 6-1l4 6q1 3-2 4l-6-1-3 6z" fill="{body}"/>'
+            f'<ellipse cx="0" cy="-14" rx="14" ry="7" fill="{body}"{ol}/>{p}'
+            f'<path d="M9-17L15-29q3-4 6-1l4 6q1 3-2 4l-6-1-3 6z" fill="{body}"{ol}/><ellipse cx="0" cy="-14" rx="13.4" ry="6.4" fill="{body}"/>'
             f'<path d="M14-28q-4 4-6 11" fill="none" stroke="{mane}" stroke-width="3" stroke-linecap="round"/><path d="M17-31l1-4 2 4z" fill="{body}"/>'
             f'<circle cx="20" cy="-27" r="1" fill="#2a1d14"/><path d="M14-15h4" stroke="#fff" stroke-width="1.4" opacity=".0"/></g>')
 def fallow_deer(x, y, flip=1):
@@ -456,12 +522,31 @@ def sheep(x, y, flip=1, wool=('#b27c52', '#c48d60', '#d6a275'), face='#3b2a20'):
             f'<ellipse cx="11" cy="-12" rx="3.6" ry="4.4" fill="{face}"/><ellipse cx="8.4" cy="-14.5" rx="2" ry="1" fill="{face}" transform="rotate(-30 8.4 -14.5)"/>'
             f'<circle cx="12.2" cy="-13" r=".8" fill="#fff"/></g>')
 WHITE = ('#e9eef3', '#ffffff', '#ffffff')
-hx0, hy0, hx1, hy1 = cell_box('H7')
-herd('H7', [(sheep, (1,), -1.2, -.4), (sheep, (-1,), .3, .5), (sheep, (1,), 1.3, -.7)], anchor=((hx0 + hx1) / 2, hy1 - 8))
-herd('I8', [(horse, ('#ffffff', '#8b5a35', '#8b5a35', 1), 0, 0)])
-herd('G10', [(horse, ('#8b5a35', None, '#3b2a20', 1), -.7, -.2), (horse, ('#a0663c', None, '#3b2a20', -1), .8, .35)], pref=(.6, .5))
-herd('H11', [(sheep, (1, WHITE, '#3b4a5c'), -1, -.3), (sheep, (-1, WHITE, '#3b4a5c'), 0, .4), (sheep, (1, WHITE, '#3b4a5c'), .9, -.5),
-             (sheep, (-1, WHITE, '#3b4a5c'), .2, -1.1), (fallow_deer, (-1,), 2.3, .2)])
+def near_road_spot(c, pref, want=14):
+    """point in cell c right beside a drawn road, biased towards pref=(fx, fy) and away from houses"""
+    x0, y0, x1, y1 = cell_box(c); best = None
+    for i in range(25):
+        for j in range(25):
+            x, y = x0 + 10 + (x1 - x0 - 20) * i / 24, y0 + 10 + (y1 - y0 - 20) * j / 24
+            g = road_gap(x, y)
+            if g < want: continue
+            sc = -abs(g - want - 14) * 2 - 160 * math.hypot((x - x0) / (x1 - x0) - pref[0], (y - y0) / (y1 - y0) - pref[1]) \
+                 + min([math.hypot(x - b[1], y - b[2]) for b in D['b']] + [60])
+            if best is None or sc > best[0]: best = (sc, x, y)
+    return best[1], best[2]
+BROWN_H = ('#8b5a35', None, '#3b2a20')
+# brown sheep: bottom of H7, all on the lower side of the field path that crosses the cell
+herd('H7', [(sheep, (1,), -1.2, -.3), (sheep, (-1,), .3, .5), (sheep, (1,), 1.0, -.2)], anchor=(1912, 1757))
+# I8: two horses, one brown and one white, along the left border of the cell
+i8x0, i8y0, i8x1, i8y1 = cell_box('I8')
+herd('I8', [(horse, BROWN_H + (1,), 0, -.55), (horse, ('#f4f6f8', None, '#c9b9a6', 1), .35, .6)], anchor=(i8x0 + 36, (i8y0 + i8y1) / 2 + 10))
+# G9: brown horses on the left of the cell
+g9 = cell_box('G9')
+herd('G9', [(horse, BROWN_H + (1,), -.3, -.45), (horse, ('#a0663c', None, '#3b2a20', -1), .4, .45)], anchor=(g9[0] + 50, g9[3] - 40))
+# white sheep and a fallow deer at the top of G10, beside the road
+wx, wy = near_road_spot('G10', pref=(.2, .15))
+herd('G10', [(sheep, (1, WHITE, '#3b4a5c'), -.6, -.6), (sheep, (-1, WHITE, '#3b4a5c'), .55, -.45), (sheep, (1, WHITE, '#3b4a5c'), -.1, .45),
+             (fallow_deer, (-1,), 2.4, .35)], spread=36, anchor=(wx + 44, wy + 6))
 sprites[:] = [t for t in sprites if not (isinstance(t[1], tuple) and any(math.hypot(t[1][1] - kx, t[1][2] - ky) < kr for kx, ky, kr in KEEP_OUT))]
 
 # houses: footprints grouped on a coarse grid, then nudged off the (now wide) roads
@@ -471,16 +556,32 @@ for b in D['b']:
     if b[0] == 'church' or not inview(cx, cy, 40): continue
     A = area(a); k = (int(cx // 64), int(cy // 64))
     c = cells.setdefault(k, [0, 0, 0, 0, 0]); c[0] += cx * A; c[1] += cy * A; c[2] += A; c[3] += 1; c[4] += (b[0] == 'barn')
-placed = []
+placed = []; icon_of = {}
 for k, (sx_, sy_, A, n, barns) in sorted(cells.items(), key=lambda kv: -kv[1][2]):
     x, y = sx_ / A, sy_ / A
     if any(math.hypot(x - lx, y - ly) < 80 for lx, ly in lm_pts): continue
     w = max(32, min(44, 22 + A ** .5 * .45))
     x, y = off_road(x, y, w * .45)
-    if in_cell('H7', x, y) or any(math.hypot(x - kx, y - ky) < kr + w * .5 for kx, ky, kr in KEEP_OUT): continue   # pastures, pitch, tower
+    if any(math.hypot(x - kx, y - ky) < kr + w * .5 for kx, ky, kr in KEEP_OUT): continue   # pastures, pitch, tower
     if any(math.hypot(x - px, y - py) < w * .9 for px, py in placed): continue
-    placed.append((x, y))
+    placed.append((x, y)); icon_of[k] = (x, y + 4, w)
     add(y + 4, shed(x, y + 4, min(48, 28 + A ** .5 * .4)) if barns == n else house(x, y + 4, w, rnd.choice([0, 0, 1, 2])))
+
+# house numbers (OSM addr:housenumber points, see addr.json) for the grid image: each goes to the icon of its building's cluster
+ADDR = json.loads((ROOT / 'addr.json').read_text())
+bcent = []
+for b in D['b']:
+    a = pairs(b[1:]); bcent.append((sum(p[0] for p in a) / len(a), sum(p[1] for p in a) / len(a)))
+numbers = {}
+for num, ax, ay in ADDR:
+    d, bx, by = min((math.hypot(ax - x, ay - y), x, y) for x, y in bcent)
+    k = (int(bx // 64), int(by // 64))
+    if d < 45 and k in icon_of: numbers.setdefault(k, []).append(num)
+def numkey(n): return (n.startswith('ev'), int(''.join(ch for ch in n if ch.isdigit()) or 0))
+NUM_LABELS = []
+for k, ns in numbers.items():
+    ns = sorted(set(ns), key=numkey); x, y, w = icon_of[k]
+    NUM_LABELS.append((x, y + 6, ', '.join(ns[:3]) + (f' +{len(ns) - 3}' if len(ns) > 3 else '')))
 
 # ---------- winter fun: skaters, snowman, snowplough, sledging ----------
 def skater(x, y, c, flip=1):
@@ -610,6 +711,10 @@ for i in range(GC):
         lab = f'{"ABCDEFGHIJ"[i]}{j+1}'; x, y = X0 + i * cw + 6, Y0 + j * ch + 6
         g += (f'<rect x="{x:.1f}" y="{y:.1f}" width="{14+len(lab)*12}" height="26" rx="6" fill="#1d3347" opacity=".78"/>'
               f'<text x="{x+7+len(lab)*6:.1f}" y="{y+19:.1f}" text-anchor="middle" font-size="18" fill="#fff" font-family="Nunito,Arial,sans-serif" font-weight="800">{lab}</text>')
+for x, y, t in NUM_LABELS:
+    tw = 6.2 * len(t) + 8
+    g += (f'<rect x="{x-tw/2:.1f}" y="{y:.1f}" width="{tw:.1f}" height="14" rx="4" fill="#fff" stroke="#1d3347" stroke-width="1" opacity=".92"/>'
+          f'<text x="{x:.1f}" y="{y+10.6:.1f}" text-anchor="middle" font-size="10.5" fill="#1d3347" font-family="Nunito,Arial,sans-serif" font-weight="800">{t}</text>')
 g += '</g>'
 grid_svg = svg.replace('</g>\n</svg>', g + '</g>\n</svg>')
 assert grid_svg != svg
