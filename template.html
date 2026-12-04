@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Find it in Omice</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: a cheerful hot-and-cold treasure hunt around a real village
+   IDEA a hand-painted picture map, like the board on the village green
+   PICTURE the whole cartoon map of Omice, drawn from OpenStreetMap, pannable, with tap pins
+   COLOUR meadow green ground, terracotta roofs, pond blue, ink brown, sun-yellow accent
+   TYPE Fredoka for names and verdicts + Nunito for text
+   LAYOUT laptop: map fills left, game card right; phone: slim title, map, compact card below */
+:root{color-scheme:light dark;--bg:light-dark(#fdf6e3,#1d2a1c);--card:light-dark(#fffdf6,#26361f);--ink:light-dark(#2d2418,#f3ecd9);--soft:light-dark(#6e5f4a,#c4bba4);--line:light-dark(#e4d8bd,#3d5133);--sun:#ffc93c;--grass:#9fd36a;--roof:#e0663f;--btn:light-dark(#2d2418,#ffc93c);--btnink:light-dark(#fffdf6,#2d2418)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) 360px;grid-template-rows:minmax(0,1fr)}
+#stage{position:relative;overflow:hidden;background:#b8de7c;touch-action:none;cursor:crosshair}
+#map{position:absolute;inset:0;width:100%;height:100%;display:block;user-select:none;-webkit-user-select:none}
+#map text{font-family:Nunito,sans-serif;font-weight:800;paint-order:stroke;stroke:#fffbe9;stroke-linejoin:round}
+.zoom{position:absolute;right:12px;top:12px;display:flex;flex-direction:column;gap:6px}
+.zoom button{width:44px;height:44px;border-radius:12px;border:2px solid #2d2418;background:#fffdf6;color:#2d2418;font:700 22px/1 Fredoka,sans-serif;cursor:pointer;box-shadow:0 3px 0 #2d2418}
+.zoom button:active{transform:translateY(2px);box-shadow:0 1px 0 #2d2418}
+.badge{position:absolute;left:12px;top:12px;background:#fffdf6;color:#2d2418;border:2px solid #2d2418;border-radius:14px;padding:6px 12px 7px;box-shadow:0 3px 0 #2d2418;pointer-events:none}
+.badge b{font:700 26px/1 Fredoka,sans-serif;display:block;letter-spacing:-.01em}
+.badge span{font-size:13px;color:#6e5f4a}
+.toast{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);background:#2d2418;color:#fffdf6;border-radius:999px;padding:8px 16px;font:600 17px/1.2 Fredoka,sans-serif;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .25s}
+.toast.on{opacity:1}
+aside{background:var(--card);border-left:3px solid var(--ink);display:flex;flex-direction:column;gap:14px;padding:18px 18px 12px;overflow-y:auto}
+h1{font:700 32px/1.05 Fredoka,sans-serif;margin:0;letter-spacing:-.02em;text-wrap:balance}
+.sub{margin:4px 0 0;color:var(--soft);font-size:15px}
+.seg{display:grid;grid-template-columns:1fr 1fr;border:2px solid var(--ink);border-radius:12px;overflow:hidden}
+.seg button{min-height:44px;border:0;background:transparent;color:var(--ink);font:600 16px Fredoka,sans-serif;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--card)}
+.target{border:2px solid var(--ink);border-radius:16px;padding:14px;display:grid;grid-template-columns:64px minmax(0,1fr);gap:4px 14px;align-items:center;background:light-dark(#fff3cf,#33452a)}
+.target svg{grid-row:span 3;width:64px;height:64px}
+.target small{color:var(--soft);font-size:14px}
+.target b{font:700 24px/1.1 Fredoka,sans-serif;letter-spacing:-.01em}
+.target p{margin:0;font-size:15px;color:var(--soft)}
+.fb{display:grid;gap:6px}
+.fb .word{font:700 28px/1.05 Fredoka,sans-serif}
+.fb .dist{font-size:16px;color:var(--soft)}
+.fb .dist b{color:var(--ink);white-space:nowrap}
+.thermo{height:14px;border-radius:999px;border:2px solid var(--ink);background:linear-gradient(90deg,#3d8bf0,#5cc4e8,#ffd23f,#ff8a3d,#e8332a);position:relative}
+.thermo i{position:absolute;top:-6px;width:6px;height:22px;border-radius:3px;background:var(--ink);transform:translateX(-50%);transition:left .4s;left:0}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center}
+.stats div{border:2px solid var(--line);border-radius:12px;padding:6px 4px}
+.stats b{display:block;font:700 22px/1.1 Fredoka,sans-serif;font-variant-numeric:tabular-nums}
+.stats span{font-size:13px;color:var(--soft)}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.acts button{flex:1 1 auto;min-height:44px;border-radius:12px;border:2px solid var(--ink);background:transparent;color:var(--ink);font:600 16px Fredoka,sans-serif;cursor:pointer;padding:0 12px}
+.acts button.go{background:var(--btn);color:var(--btnink)}
+.acts button:disabled{opacity:.4;cursor:default}
+button:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.log{margin:0;padding:0;list-style:none;font-size:15px;border-top:2px solid var(--line)}
+.log li{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
+.log li span:last-child{white-space:nowrap;font-weight:800;font-variant-numeric:tabular-nums}
+.foot{margin-top:auto;font-size:13px;color:var(--soft)}
+.foot a{color:inherit}
+.end{text-align:center;border:2px solid var(--ink);border-radius:16px;padding:16px;background:light-dark(#fff3cf,#33452a)}
+.end b{display:block;font:700 52px/1 Fredoka,sans-serif}
+@keyframes pop{0%{transform:scale(0)}70%{transform:scale(1.25)}100%{transform:scale(1)}}
+@keyframes ring{from{r:4;opacity:.9}to{r:40;opacity:0}}
+.pop{animation:pop .45s ease-out both;transform-box:fill-box;transform-origin:center bottom}
+.ring{animation:ring 1.1s ease-out 2 both}
+@media(prefers-reduced-motion:reduce){.pop,.ring{animation:none}.thermo i{transition:none}}
+@media(max-width:860px){
+body{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+aside{border-left:0;border-top:3px solid var(--ink);padding:10px 14px 10px;gap:8px;max-height:46vh}
+h1,.sub,.log,.foot,.stats{display:none}
+.seg button{min-height:36px;font-size:15px}
+.target{padding:8px 10px;grid-template-columns:44px minmax(0,1fr);gap:0 10px}
+.target svg{width:44px;height:44px}
+.target b{font-size:20px}
+.target p{display:none}
+.fb{grid-template-columns:auto minmax(0,1fr);align-items:center;gap:4px 12px}
+.fb .word{font-size:22px}
+.fb .thermo{grid-column:1/-1}
+.acts button{min-height:40px}
+.badge b{font-size:20px}
+}
+</style>
+</head>
+<body>
+<div id="stage">
+<svg id="map" xmlns="http://www.w3.org/2000/svg" aria-label="Cartoon map of Omice"></svg>
+<div class="badge"><b>Omice</b><span>okres Brno-venkov</span></div>
+<div class="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="zfit" aria-label="Show whole map">⤢</button></div>
+<div class="toast" id="toast"></div>
+</div>
+<aside>
+<div><h1>Find it in Omice</h1><p class="sub">Tap the map where you think the place is. Each tap tells you how close you are.</p></div>
+<div class="seg" role="group" aria-label="Game mode"><button id="mLand" aria-pressed="true">Landmarks</button><button id="mSpot" aria-pressed="false">Mystery spots</button></div>
+<div id="card"></div>
+<div class="fb" id="fb"></div>
+<div class="stats"><div><b id="sRound">1/10</b><span>round</span></div><div><b id="sTaps">0</b><span>taps</span></div><div><b id="sScore">0</b><span>score</span></div></div>
+<div class="acts"><button id="bHint">Hint −25</button><button id="bGive">Give up</button><button id="bNext" class="go" disabled>Next place</button></div>
+<ol class="log" id="log"></ol>
+<p class="foot">Map drawn from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> data, © OpenStreetMap contributors. Best score is kept in this browser.</p>
+</aside>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+{
+const D=JSON.parse(document.getElementById('data').textContent);
+const svg=document.getElementById('map'),stage=document.getElementById('stage');
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ROUNDS=10,FOUND=40;
+// ---------- icons (24x24) ----------
+const IC={
+church:'<path d="M12 2v4M10 4h4" stroke="#2d2418" stroke-width="1.6"/><path d="M7 12l5-6 5 6v10H7z" fill="#fff3dc" stroke="#2d2418" stroke-width="1.4"/><path d="M3 22v-7l4-3v10M21 22v-7l-4-3v10" fill="#e0663f" stroke="#2d2418" stroke-width="1.4"/><path d="M10.5 22v-4a1.5 1.5 0 013 0v4" fill="#2d2418"/>',
+hall:'<path d="M3 11l9-6 9 6z" fill="#e0663f" stroke="#2d2418" stroke-width="1.4"/><rect x="4.5" y="11" width="15" height="11" fill="#fff3dc" stroke="#2d2418" stroke-width="1.4"/><path d="M12 5V1.5h4l-1 1.2 1 1.3h-4" fill="#e8332a" stroke="#2d2418" stroke-width="1"/><rect x="7" y="14" width="3" height="3" fill="#5ec2f0"/><rect x="14" y="14" width="3" height="3" fill="#5ec2f0"/><rect x="10.5" y="17" width="3" height="5" fill="#2d2418"/>',
+pub:'<path d="M5 7h11v14H5z" fill="#ffc93c" stroke="#2d2418" stroke-width="1.4"/><path d="M16 10h2.5a2 2 0 012 2v3a2 2 0 01-2 2H16" fill="none" stroke="#2d2418" stroke-width="1.6"/><path d="M4 8c0-3 2-4 4-3 1-2 5-2 6 0 2-1 4 1 3 3z" fill="#fff" stroke="#2d2418" stroke-width="1.2"/><path d="M8.5 11v7M12.5 11v7" stroke="#d9a520" stroke-width="1.4"/>',
+shop:'<path d="M3 9h18l-2 12H5z" fill="#e0663f" stroke="#2d2418" stroke-width="1.4"/><path d="M7 9l3-6M17 9l-3-6" stroke="#2d2418" stroke-width="1.6" fill="none"/><circle cx="9" cy="7" r="2.3" fill="#e8332a" stroke="#2d2418"/><circle cx="14.5" cy="7.3" r="2.3" fill="#9fd36a" stroke="#2d2418"/><path d="M8 13v5M12 13v5M16 13v5" stroke="#2d2418" stroke-width="1.2"/>',
+school:'<rect x="2.5" y="13" width="8" height="8" fill="#5ec2f0" stroke="#2d2418" stroke-width="1.4"/><rect x="12.5" y="13" width="8" height="8" fill="#ffc93c" stroke="#2d2418" stroke-width="1.4"/><rect x="7.5" y="4" width="8" height="8" fill="#e8332a" stroke="#2d2418" stroke-width="1.4"/><text x="11.5" y="10.5" font-size="6" text-anchor="middle" fill="#fff" font-family="Fredoka" font-weight="700">A</text>',
+fire:'<path d="M12 2c1 4 6 6 6 12a6 6 0 01-12 0c0-3 2-4 2-6 1 1 2 2 2 3 1-3 2-6 2-9z" fill="#ff8a3d" stroke="#2d2418" stroke-width="1.4"/><path d="M12 12c1 2 3 3 3 5a3 3 0 01-6 0c0-2 2-3 3-5z" fill="#ffd23f"/>',
+cross:'<path d="M10 2h4v5h5v4h-5v11h-4V11H5V7h5z" fill="#fff3dc" stroke="#2d2418" stroke-width="1.4"/>',
+train:'<rect x="5" y="3" width="14" height="15" rx="3" fill="#e8332a" stroke="#2d2418" stroke-width="1.4"/><rect x="7.5" y="6" width="9" height="5" rx="1" fill="#bfe6fa" stroke="#2d2418"/><circle cx="8.5" cy="14.5" r="1.3" fill="#ffd23f"/><circle cx="15.5" cy="14.5" r="1.3" fill="#ffd23f"/><path d="M7 22l2-4M17 22l-2-4" stroke="#2d2418" stroke-width="1.6"/>',
+ball:'<circle cx="12" cy="12" r="9" fill="#d7ef4a" stroke="#2d2418" stroke-width="1.4"/><path d="M4 8c4 1 6 5 5 12M20 16c-4-1-6-5-5-12" fill="none" stroke="#fff" stroke-width="1.6"/>',
+play:'<path d="M3 22L8 3h8l5 19" fill="none" stroke="#2d2418" stroke-width="1.6"/><path d="M5 3h14" stroke="#e0663f" stroke-width="2.6"/><path d="M10 4v10M14 4v10" stroke="#2d2418"/><rect x="8.5" y="14" width="7" height="2.4" rx="1" fill="#5ec2f0" stroke="#2d2418"/>',
+pond:'<ellipse cx="12" cy="14" rx="10" ry="6.5" fill="#5ec2f0" stroke="#2d2418" stroke-width="1.4"/><path d="M6 13c1.5-1 3-1 4.5 0M13 16c1.5-1 3-1 4.5 0" stroke="#fff" stroke-width="1.4" fill="none"/><path d="M17 9c0-3 1-5 2-6M19 9c0-2 1-3 2-3" stroke="#3f8f3a" stroke-width="1.6" fill="none"/>',
+rock:'<path d="M2 21l4-9 4 2 3-7 4 4 5 10z" fill="#b9aea0" stroke="#2d2418" stroke-width="1.4"/><path d="M13 7l1 6 3 2" fill="none" stroke="#7c7266" stroke-width="1.2"/>',
+chest:'<rect x="3" y="10" width="18" height="11" rx="1.5" fill="#c9744a" stroke="#2d2418" stroke-width="1.4"/><path d="M3 10a9 5 0 0118 0z" fill="#e0663f" stroke="#2d2418" stroke-width="1.4"/><rect x="10" y="9" width="4" height="5" fill="#ffc93c" stroke="#2d2418"/><path d="M3 14h18" stroke="#2d2418"/>'};
+const icon=k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${IC[k]||IC.chest}</svg>`;
+// ---------- draw map ----------
+const pth=a=>{let s='';for(let i=0;i<a.length;i+=2)s+=(i?'L':'M')+a[i]+' '+a[i+1];return s};
+const poly=a=>pth(a)+'Z';
+const L=D.land,H=D.hw;
+const lay=(arr,attr)=>arr&&arr.length?`<path d="${arr.map(poly).join('')}" ${attr}/>`:'';
+const lines=(arr,attr)=>arr&&arr.length?`<path d="${arr.map(pth).join('')}" fill="none" stroke-linecap="round" stroke-linejoin="round" ${attr}/>`:'';
+const roofs=['#e0663f','#d2523a','#ea8152','#c9744a'];
+const groups={};let shadow='',hi='';
+D.b.forEach((b,i)=>{const k=b[0],a=b.slice(1),d=poly(a);let cx=0,cy=0,n=a.length/2;for(let j=0;j<a.length;j+=2){cx+=a[j];cy+=a[j+1]}cx/=n;cy/=n;
+ const col=k==='church'?'#fff3dc':k==='barn'?'#a7adb0':roofs[(a[0]*7+a[1]*3)%4];(groups[col]=groups[col]||[]).push(d);shadow+=d;
+ if(k!=='barn'){let s='';for(let j=0;j<a.length;j+=2)s+=(j?'L':'M')+(cx+(a[j]-cx)*.45-.6).toFixed(1)+' '+(cy+(a[j+1]-cy)*.45-.8).toFixed(1);hi+=s+'Z'}});
+const ch=D.poi[0];
+const farmPat=(id,bg,st,rot)=>`<pattern id="${id}" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(${rot})"><rect width="9" height="9" fill="${bg}"/><rect width="9" height="3" fill="${st}"/></pattern>`;
+const fp=['f1','f2','f3','f4'];
+svg.innerHTML=`<defs>${farmPat('f1','#f2d36b','#e3bf4c',20)}${farmPat('f2','#c3e07a','#aed062',-35)}${farmPat('f3','#e2c18a','#d2ab6c',70)}${farmPat('f4','#d9e98a','#c4da6b',-5)}
+<pattern id="al" width="14" height="14" patternUnits="userSpaceOnUse"><rect width="14" height="14" fill="#c6e48a"/><rect x="1" y="1" width="5" height="5" fill="#a9d36a"/><rect x="8" y="8" width="5" height="5" fill="#e3d08a"/></pattern>
+<pattern id="cm" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#b6d98e"/><path d="M4 1.5v4M2.6 2.8h2.8" stroke="#8a7c68" stroke-width=".8"/></pattern>
+<pattern id="wv" width="24" height="10" patternUnits="userSpaceOnUse"><path d="M2 5q3-3 6 0t6 0" fill="none" stroke="#bfeaff" stroke-width="1.2"/></pattern>
+<g id="t"><ellipse cx=".35" cy=".55" rx="1" ry=".75" fill="#2b4a1f" opacity=".28"/><circle r="1" fill="#3f8f3a" stroke="#22501f" stroke-width=".12"/><circle cx="-.3" cy="-.32" r=".5" fill="#69b955"/></g>
+<clipPath id="cl"><rect width="${D.w}" height="${D.h}"/></clipPath></defs>
+<g clip-path="url(#cl)">
+<rect x="-4000" y="-4000" width="${D.w+8000}" height="${D.h+8000}" fill="#b8de7c"/>
+${(L.farm||[]).map((f,i)=>`<path d="${poly(f)}" fill="url(#${fp[i%4]})" stroke="#9fbf5c" stroke-width="2"/>`).join('')}
+${lay(L.meadow,'fill="#a6d96a"')}${lay(L.grass,'fill="#9fd36a"')}${lay(L.wet,'fill="#9fd3b0"')}
+${lay(L.res,'fill="#ecdcae" opacity=".55"')}${lay(L.garden,'fill="#a9da6c" stroke="#8cbf55" stroke-width="1"')}${lay(L.allot,'fill="url(#al)" stroke="#8cbf55"')}
+${lay(L.orchard,'fill="#b2dc78"')}${lay(L.cem,'fill="url(#cm)" stroke="#7d6d58" stroke-width="1.5"')}${lay(L.rec,'fill="#93cf5e"')}${lay(L.pitch,'fill="#d97a4a" stroke="#fff" stroke-width="1.2"')}${lay(L.play,'fill="#ffd96b" stroke="#2d2418" stroke-width=".8"')}
+${lay(L.ind,'fill="#d6d0c2"')}${lay(L.quarry,'fill="#cfc4b4" stroke="#9c8e7b" stroke-width="2" stroke-dasharray="6 4"')}
+${lay(L.forest,'fill="#5aa847" stroke="#3a7a32" stroke-width="2"')}${lay(L.scrub,'fill="#8cc25e"')}
+${lines(D.stream,'stroke="#2e8fc7" stroke-width="5"')}${lines(D.stream,'stroke="#5ec2f0" stroke-width="3"')}
+${lay(D.water,'fill="#5ec2f0" stroke="#2e8fc7" stroke-width="2"')}${lay(D.water,'fill="url(#wv)"')}
+${lines(H.track,'stroke="#c8a66a" stroke-width="2.6" stroke-dasharray="7 5"')}${lines(H.path,'stroke="#a5864f" stroke-width="1.4" stroke-dasharray="2 4"')}
+${lines(H.svc,'stroke="#6b5a45" stroke-width="5"')}${lines(H.res,'stroke="#6b5a45" stroke-width="8"')}${lines(H.main,'stroke="#6b5a45" stroke-width="11"')}
+${lines(H.svc,'stroke="#fff8e6" stroke-width="3"')}${lines(H.res,'stroke="#fff8e6" stroke-width="5.6"')}${lines(H.main,'stroke="#ffe7a1" stroke-width="8.4"')}
+${lines(D.rail,'stroke="#4a3d30" stroke-width="5"')}${lines(D.rail,'stroke="#fffbe9" stroke-width="2" stroke-dasharray="6 6" stroke-linecap="butt"')}
+${lines(H.platform,'stroke="#b7aa95" stroke-width="5"')}
+<path d="${shadow}" fill="#2b2a1a" opacity=".28" transform="translate(2.2 2.8)"/>
+${Object.entries(groups).map(([c,ds])=>`<path d="${ds.join('')}" fill="${c}" stroke="#4a2a1c" stroke-width=".9" stroke-linejoin="round"/>`).join('')}
+<path d="${hi}" fill="#fff" opacity=".22"/>
+<g transform="translate(${ch[3]} ${ch[4]-6})"><circle r="5.5" fill="#8fa4b4" stroke="#2d2418" stroke-width="1"/><path d="M0-14v9M-3-11h6" stroke="#2d2418" stroke-width="1.6"/></g>
+${D.trees.map(t=>`<use href="#t" transform="translate(${t[0]} ${t[1]}) scale(${t[2]/2})"/>`).join('')}
+<g id="labels">${D.labels.map(l=>`<text transform="translate(${l[1]} ${l[2]}) rotate(${l[3]})" text-anchor="middle" dy=".35em" fill="#4a3a28">${esc(l[0])}</text>`).join('')}</g>
+</g>
+<g id="hint"></g><g id="pins"></g>`;
+const labels=$('labels'),pinsG=$('pins'),hintG=$('hint');
+// ---------- view: pan & zoom ----------
+let W=1,Hh=1,ppm=.3,cx=D.w/2,cy=D.h/2,fit=.3;
+const resize=()=>{const r=stage.getBoundingClientRect();W=r.width||1;Hh=r.height||1;const nf=Math.min(W/D.w,Hh/D.h);if(ppm<=fit*1.001)ppm=nf;fit=nf;view()};
+const clampV=()=>{ppm=Math.min(Math.max(ppm,fit*.9),8);cx=Math.min(Math.max(cx,0),D.w);cy=Math.min(Math.max(cy,0),D.h)};
+function view(){clampV();const vw=W/ppm,vh=Hh/ppm;svg.setAttribute('viewBox',`${cx-vw/2} ${cy-vh/2} ${vw} ${vh}`);
+ const fs=13/ppm;labels.style.display=fs>34?'none':'';labels.setAttribute('font-size',fs.toFixed(1));labels.setAttribute('stroke-width',(4/ppm).toFixed(1));scalePins()}
+const toMap=(sx,sy)=>{const r=svg.getBoundingClientRect();return[cx+(sx-r.left-W/2)/ppm,cy+(sy-r.top-Hh/2)/ppm]};
+const zoomAt=(f,sx,sy)=>{const[mx,my]=toMap(sx,sy);const r=svg.getBoundingClientRect();ppm*=f;clampV();cx=mx-(sx-r.left-W/2)/ppm;cy=my-(sy-r.top-Hh/2)/ppm;view()};
+const P=new Map();let moved=0,pinch=null;
+stage.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;stage.setPointerCapture(e.pointerId);P.set(e.pointerId,{x:e.clientX,y:e.clientY});if(P.size===1)moved=0;else moved=99;pinch=null});
+stage.addEventListener('pointermove',e=>{const p=P.get(e.pointerId);if(!p)return;
+ if(P.size===1){const dx=e.clientX-p.x,dy=e.clientY-p.y;moved+=Math.abs(dx)+Math.abs(dy);if(moved>8){cx-=dx/ppm;cy-=dy/ppm;view()}}
+ else if(P.size===2){const[a,b]=[...P.values()];const d0=Math.hypot(a.x-b.x,a.y-b.y);p.x=e.clientX;p.y=e.clientY;const[c,dd]=[...P.values()];const d1=Math.hypot(c.x-dd.x,c.y-dd.y);
+  const mx=(c.x+dd.x)/2,my=(c.y+dd.y)/2;if(pinch){cx-=(mx-pinch.x)/ppm;cy-=(my-pinch.y)/ppm}pinch={x:mx,y:my};if(d0>0)zoomAt(d1/d0,mx,my);return}
+ p.x=e.clientX;p.y=e.clientY});
+const up=e=>{if(!P.has(e.pointerId))return;P.delete(e.pointerId);if(P.size===0&&moved<=8&&e.type==='pointerup')tap(...toMap(e.clientX,e.clientY));pinch=null};
+stage.addEventListener('pointerup',up);stage.addEventListener('pointercancel',up);
+stage.addEventListener('wheel',e=>{e.preventDefault();zoomAt(Math.exp(-e.deltaY*.0015),e.clientX,e.clientY)},{passive:false});
+const ctr=()=>{const r=svg.getBoundingClientRect();return[r.left+W/2,r.top+Hh/2]};
+$('zin').onclick=()=>zoomAt(1.6,...ctr());$('zout').onclick=()=>zoomAt(1/1.6,...ctr());$('zfit').onclick=()=>{ppm=fit;cx=D.w/2;cy=D.h/2;view()};
+// ---------- game ----------
+const SPOTS=[];['res','main','svc'].forEach(k=>(H[k]||[]).forEach(a=>{for(let i=0;i<a.length;i+=2)if(a[i]>1050&&a[i]<2250&&a[i+1]>950&&a[i+1]<2500)SPOTS.push([a[i],a[i+1]])}));
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+let best=0;try{best=+localStorage.getItem('omice-best')||0}catch(_){}
+let S;
+const mkTargets=mode=>mode==='land'?shuffle(D.poi).slice(0,ROUNDS).map(p=>({k:p[0],n:p[1],ds:p[2],x:p[3],y:p[4]}))
+ :shuffle(SPOTS).slice(0,ROUNDS).map((p,i)=>({k:'chest',n:'Mystery spot '+(i+1),ds:'A secret spot somewhere on the village streets. Only the hot-and-cold clues will lead you there.',x:p[0],y:p[1]}));
+function newGame(mode){S={mode,tg:mkTargets(mode),i:0,taps:[],score:0,done:false,found:false,hint:null,log:[]};render()}
+const heat=d=>Math.max(0,Math.min(1,1-Math.log(Math.max(d,FOUND)/FOUND)/Math.log(2500/FOUND)));
+const hcol=t=>`hsl(${Math.round(215*(1-t))} 85% ${t>.5?52:50}%)`;
+const word=d=>d<=FOUND?'Found it!':d<100?'Burning hot!':d<200?'Hot':d<400?'Warm':d<700?'Cool':d<1200?'Cold':'Freezing';
+const fmt=d=>d>=1000?(d/1000).toFixed(1)+' km':Math.round(d/5)*5+' m';
+let toastT;const toast=s=>{const t=$('toast');t.textContent=s;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),1600)};
+function tap(x,y){if(!S||S.done||S.found)return;const t=S.tg[S.i];const d=Math.hypot(x-t.x,y-t.y);const prev=S.taps.length?S.taps[S.taps.length-1].d:null;
+ S.taps.push({x:Math.round(x),y:Math.round(y),d:Math.round(d),prev});
+ if(d<=FOUND){S.found=true;const pts=Math.max(10,100-12*(S.taps.length-1)-(S.hint?25:0));S.score+=pts;S.log.push([t.n,pts]);toast(`Found in ${S.taps.length} tap${S.taps.length>1?'s':''}! +${pts}`)}
+ render()}
+function scalePins(){const k=1/ppm;pinsG.querySelectorAll('[data-x]').forEach(g=>g.setAttribute('transform',`translate(${g.dataset.x} ${g.dataset.y}) scale(${k})`));drawHint()}
+function drawPins(){if(!S)return;const k=1/ppm,t=S.tg[S.i];let h='';
+ S.taps.forEach((p,i)=>{const last=i===S.taps.length-1,c=hcol(heat(p.d));
+  h+=`<g data-x="${p.x}" data-y="${p.y}" transform="translate(${p.x} ${p.y}) scale(${k})" opacity="${last?1:.75}">${last&&!S.found?`<circle class="ring" r="4" fill="none" stroke="${c}" stroke-width="3"/>`:''}<circle r="${last?8:6}" fill="${c}" stroke="#2d2418" stroke-width="2.5"/>${last&&!S.found?`<text y="-16" text-anchor="middle" font-size="15" stroke-width="4" fill="#2d2418">${fmt(p.d)}</text>`:''}</g>`});
+ if(S.found||S.gave)h+=`<g data-x="${t.x}" data-y="${t.y}" transform="translate(${t.x} ${t.y}) scale(${k})"><g class="pop"><path d="M0 0c-6-10-16-16-16-27a16 16 0 0132 0c0 11-10 17-16 27z" fill="#ffc93c" stroke="#2d2418" stroke-width="2.5"/><g transform="translate(-11 -38) scale(.92)">${IC[t.k]||IC.chest}</g></g><circle class="ring" r="4" fill="none" stroke="#ffc93c" stroke-width="4"/><text y="18" text-anchor="middle" font-size="16" stroke-width="5" fill="#2d2418">${esc(t.n)}</text></g>`;
+ pinsG.innerHTML=h;drawHint()}
+function drawHint(){if(!S)return;const k=1/ppm;
+ hintG.innerHTML=S.hint&&!S.found&&!S.gave?`<circle cx="${S.hint[0]}" cy="${S.hint[1]}" r="${S.hint[2]}" fill="#ffc93c" fill-opacity=".18" stroke="#2d2418" stroke-width="${2.5*k}" stroke-dasharray="${10*k} ${7*k}"/>`:''}
+function render(){const t=S.tg[S.i];
+ $('mLand').setAttribute('aria-pressed',S.mode==='land');$('mSpot').setAttribute('aria-pressed',S.mode==='spot');
+ if(S.done){const nb=S.score>best;if(nb){best=S.score;try{localStorage.setItem('omice-best',best)}catch(_){}}
+  $('card').innerHTML=`<div class="end">Final score<b>${S.score}</b>${nb?'New best!':'Best so far: '+best}</div>`;$('fb').innerHTML='';
+  $('bNext').textContent='Play again';$('bNext').disabled=false;$('bHint').disabled=$('bGive').disabled=true}
+ else{$('card').innerHTML=`<div class="target">${icon(t.k)}<small>${S.mode==='land'?'Find this place':'Find the hidden spot'}</small><b>${esc(t.n)}</b><p>${esc(S.found||S.gave?t.ds:S.mode==='land'?'Zoom in if you need to. You need to land within 40 m.':'Start anywhere and follow the clues.')}</p></div>`;
+  const l=S.taps[S.taps.length-1];
+  if(!l&&!S.gave)$('fb').innerHTML=`<div class="word">Tap to guess</div><div class="dist">Drag to move, pinch or scroll to zoom.</div><div class="thermo"><i style="left:0%"></i></div>`;
+  else if(S.gave)$('fb').innerHTML=`<div class="word">Here it was</div><div class="dist">No points this round.</div><div class="thermo"><i style="left:100%"></i></div>`;
+  else{const tr=l.prev==null||S.found?'':l.d<l.prev-10?'Warmer than your last tap.':l.d>l.prev+10?'Colder than your last tap.':'About the same as before.';
+   $('fb').innerHTML=`<div class="word" style="color:${S.found?'inherit':hcol(heat(l.d))}">${word(l.d)}</div><div class="dist">${S.found?esc(t.ds):`<b>${fmt(l.d)}</b> away. ${tr}`}</div><div class="thermo"><i style="left:${(heat(l.d)*100).toFixed(1)}%"></i></div>`}
+  const over=S.found||S.gave;$('bNext').textContent=S.i===ROUNDS-1?'See score':'Next place';$('bNext').disabled=!over;$('bHint').disabled=over||!!S.hint;$('bGive').disabled=over}
+ $('sRound').textContent=`${Math.min(S.i+1,ROUNDS)}/${ROUNDS}`;$('sTaps').textContent=S.taps.length;$('sScore').textContent=S.score;
+ $('log').innerHTML=S.log.map(r=>`<li><span>${esc(r[0])}</span><span>${r[1]?'+'+r[1]:'0'}</span></li>`).join('');
+ drawPins()}
+$('bNext').onclick=()=>{if(S.done)return newGame(S.mode);if(S.i===ROUNDS-1){S.done=true;return render()}S.i++;S.taps=[];S.found=false;S.gave=false;S.hint=null;render()};
+$('bGive').onclick=()=>{S.gave=true;S.log.push([S.tg[S.i].n,0]);render()};
+$('bHint').onclick=()=>{const t=S.tg[S.i],a=Math.random()*6.283,r=Math.random()*170;S.hint=[Math.round(t.x+Math.cos(a)*r),Math.round(t.y+Math.sin(a)*r),250];
+ const k=Math.min(W,Hh)/600;ppm=Math.max(fit,Math.min(k,8));cx=S.hint[0];cy=S.hint[1];view();render();toast('It is somewhere in the yellow circle')};
+$('mLand').onclick=()=>S.mode!=='land'&&newGame('land');$('mSpot').onclick=()=>S.mode!=='spot'&&newGame('spot');
+const start=data=>{if(data&&data.tg){S=data}else newGame('land');new ResizeObserver(resize).observe(stage);resize();
+ if(!(data&&data.tg)){ppm=Math.max(fit,Math.min(W/1100,Hh/1500));cx=1640;cy=1600;view()}render()};
+window.claude?.hot?.snapshot?.(()=>S);
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
