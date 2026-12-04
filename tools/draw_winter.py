@@ -298,9 +298,36 @@ for name, fn, (dx, dy) in LANDMARKS:
     x, y = POI[name]; x += dx; y += dy
     add(y, scaled(x, y, LK, fn(x, y))); lm_pts.append((x, y))
 sx, sy = POI['Zastávka Omice']
-best = min(((math.hypot(px - sx, py - sy), px, py) for r in rail for px, py in r))
-tx_, ty_ = best[1] + 80, best[2] + 12
-add(ty_, scaled(tx_, ty_, LK, train(tx_, ty_)))
+# train: cars laid along the real track (seen from above), each turned to the local rail direction
+def polyline_at(p, dist):
+    for (ax, ay), (bx, by) in zip(p, p[1:]):
+        l = math.hypot(bx - ax, by - ay)
+        if dist <= l: return ax + (bx - ax) * dist / l, ay + (by - ay) * dist / l, math.atan2(by - ay, bx - ax)
+        dist -= l
+    return None
+def car_top(x, y, ang, colour, loco):
+    a = math.degrees(ang)
+    wins = ''.join(f'<rect x="{-20+i*10:.1f}" y="-11.5" width="6" height="3" rx="1" fill="{WIN_LIT}"/><rect x="{-20+i*10:.1f}" y="8.5" width="6" height="3" rx="1" fill="{WIN_LIT}"/>' for i in range(5) if not (loco and i == 0))
+    nose = '<path d="M27-11q7 0 7 11t-7 11z" fill="#a52d27"/><rect x="27" y="-6" width="4" height="12" rx="1.5" fill="#cfe7f5"/>' if loco else ''
+    return (f'<g transform="translate({x:.1f} {y:.1f}) rotate({a:.1f})">'
+            f'<rect x="-26" y="-9" width="56" height="26" rx="6" fill="{SHADOW}" opacity=".55"/>'
+            f'<rect x="-27" y="-12" width="54" height="24" rx="6" fill="{colour}"/>{nose}{wins}'
+            f'<rect x="-22" y="-6" width="44" height="12" rx="5" fill="#fff"/><path d="M-18-1.5q4-3 8 0t8 0t8 0t8 0" fill="none" stroke="#e3edf5" stroke-width="2"/></g>')
+cand = []
+for r_ in rail:
+    acc = 0
+    for (ax, ay), (bx, by) in zip(r_, r_[1:]):
+        l = math.hypot(bx - ax, by - ay)
+        for t in (0, .5):
+            px_, py_ = ax + (bx - ax) * t, ay + (by - ay) * t
+            cand.append((math.hypot(px_ - sx, py_ - sy), r_, acc + l * t))
+        acc += l
+_, line_, s0 = min(cand, key=lambda c: c[0])
+total = sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(line_, line_[1:]))
+step = 60; start = s0 + 150 if s0 + 150 + 3 * step < total else max(0, s0 - 150 - 3 * step)
+for i, col in enumerate(['#f2c94c', '#f2c94c', '#d23b33']):
+    q = polyline_at(line_, start + i * step)
+    if q: add(q[1] + 12, car_top(q[0], q[1], q[2], col, i == 2))
 
 # houses: footprints grouped on a coarse grid, then nudged off the (now wide) roads
 cells = {}
@@ -350,6 +377,18 @@ for cand in [(sx2 - 40, sy2 + 120), (sx2 - 70, sy2 + 150), (sx2 + 60, sy2 + 140)
 mpts = sorted([(x, y) for m in main for x, y in m if inview(x, y, -250)], key=lambda p: p[1])
 x, y = mpts[int(len(mpts) * .35)]; add(y + 6, scaled(x, y + 6, 2.1, plough(x, y + 6)))
 
+# sledging on an open field: farmland spot far from woods, roads and houses
+spots = [(x, y) for f in L.get('farm', []) for x, y in scatter(pairs(f), 40, 6)
+         if Y0 + 420 < y < Y0 + VH - 300 and X0 + 150 < x < X0 + VW - 330 and not on_road(x, y, 90)
+         and all(math.hypot(x - a, y - b) > 130 for a, b in TREES) and all(math.hypot(x - b[1], y - b[2]) > 170 for b in D['b'])]
+if spots:
+    sx3, sy3 = min(spots, key=lambda q: math.hypot(q[0] - 2050, q[1] - 1750))
+    flat.append(f'<path d="M{sx3-90:.0f} {sy3-40:.0f}q120 30 260 90" fill="none" stroke="#c9d9e8" stroke-width="5" stroke-dasharray="2 10" stroke-linecap="round"/>'
+                f'<path d="M{sx3-80:.0f} {sy3-30:.0f}q120 30 250 90" fill="none" stroke="#c9d9e8" stroke-width="5" stroke-dasharray="2 10" stroke-linecap="round"/>')
+    add(sy3 - 2, scaled(sx3, sy3 - 2, 2.2, sledder(sx3, sy3 - 2, '#d23b33')))
+    add(sy3 + 40, scaled(sx3 + 110, sy3 + 40, 2.2, sledder(sx3 + 110, sy3 + 40, '#2f8f6a')))
+    print('sledging at', round(sx3), round(sy3))
+
 # ---------- render sprites ----------
 out_sprites = []
 for y, s in sorted(sprites, key=lambda t: t[0]):
@@ -376,15 +415,14 @@ def hill_band():
     s = f'<clipPath id="hb"><path d="{wave}V{top-60}H{X0-80}z"/></clipPath><g clip-path="url(#hb)">'
     s += f'<rect x="{X0-80}" y="{top-60}" width="{VW+160}" height="420" fill="{SKY}"/>'
     s += hills(top + 125, 95, 4, '#dfeaf4', 3, edge + 60) + hills(top + 180, 80, 6, '#edf3f9', 5, edge + 60) + hills(top + 232, 50, 9, '#ffffff', 8, edge + 60)
-    r = random.Random(4)
-    for i in range(22):
-        x = X0 + r.uniform(0, VW); y = top + 200 + r.uniform(0, 55)
-        if X0 + 1080 < x < X0 + 1400: continue
-        s += pine(x, y, r.uniform(48, 64))
-    # sledging slope with two sledders and a snowman at the top
-    s += f'<path d="M{X0+1110} {top+170}q120 40 260 75" fill="none" stroke="#d3e2ef" stroke-width="5" stroke-dasharray="2 9" stroke-linecap="round"/>'
-    s += scaled(X0 + 1200, top + 196, 2.2, sledder(X0 + 1200, top + 196, '#d23b33')) + scaled(X0 + 1320, top + 228, 2.2, sledder(X0 + 1320, top + 228, '#2f8f6a'))
-    s += scaled(X0 + 1110, top + 168, 2.0, snowman(X0 + 1110, top + 168))
+    # the wooded hills north of the village: three rows of snowy pines, back to front
+    r = random.Random(4); rows = []
+    for y0, y1, h0, h1, gap in ((top + 118, top + 150, 30, 40, 30), (top + 165, top + 205, 42, 54, 34), (top + 212, top + 262, 52, 66, 40)):
+        x = X0 - 40 + r.uniform(0, gap)
+        while x < X0 + VW + 40:
+            if r.random() < .88: rows.append((r.uniform(y0, y1), x + r.uniform(-8, 8), r.uniform(h0, h1)))
+            x += gap * r.uniform(.7, 1.2)
+    for y, x, h in sorted(rows): s += pine(x, y, h)
     s += '</g>' + f'<path d="{wave}" fill="none" stroke="#fff" stroke-width="8"/>'
     return s
 def cloud(x, y, s):
