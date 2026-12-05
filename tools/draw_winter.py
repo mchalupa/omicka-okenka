@@ -161,7 +161,7 @@ def road_layer(rw, edge):
 RW_D = {'svc': 7, 'res': 13, 'main': 19}   # zoomed-in layer: roads about half as wide
 flat.append((road_layer(RW, (10, 14, 16)), 'o')); flat.append((road_layer(RW_D, (6, 8, 9)), 'd'))
 SEGS = [(p[i], p[i + 1], RW[k] / 2 + 8) for k, ps in (('svc', svc), ('res', res), ('main', main)) for p in ps for i in range(len(p) - 1)]
-SEGS_D = [(p[i], p[i + 1], RW_D[k] / 2 + 5) for k, ps in (('svc', svc), ('res', res), ('main', main)) for p in ps for i in range(len(p) - 1)]
+SEGS_D = [(p[i], p[i + 1], RW_D[k] / 2 + 1) for k, ps in (('svc', svc), ('res', res), ('main', main)) for p in ps for i in range(len(p) - 1)]
 def off_road(x, y, need):
     for _ in range(4):
         moved = False
@@ -602,7 +602,7 @@ for u, v in ((-1, -1), (1, -1), (-1, 1), (1, 1)):     # corner flags
     fx, fy = PP(u * PL / 2, v * PW / 2); add(fy, f'<path d="M{fx:.1f} {fy:.1f}v-10" stroke="{INK}" stroke-width="1"/><path d="M{fx:.1f} {fy-10:.1f}l6 2-6 2z" fill="#f2c94c"/>')
 bx_, by_ = PP(PL * .12, PW * .1)
 add(by_, scaled(bx_, by_, 1.4, '<circle cx="{0}" cy="{1}" r="3.2" fill="#fff" stroke="{2}" stroke-width="1"/><path d="M{0} {3}l1.6 1.4-.6 2h-2l-.6-2z" fill="{2}"/>'.format(round(bx_, 1), round(by_ - 3, 1), INK, round(by_ - 4.6, 1))))
-KEEP_OUT.append((PCX, PCY, PL0 * .64))
+KEEP_OUT.append((PCX, PCY, PL0 * .64)); PITCH_KO = KEEP_OUT[-1]   # (the overview keeps the old room round it; the zoomed-in houses use the pitch's own size)
 
 # F10: small (tennis) court between the roads, by the real sports ground
 CCX, CCY, CL, CW = best_fit('F10', 52, 28, -6, step=2, near=(1582, 2165), turn=True)
@@ -874,14 +874,20 @@ def overlap(a, b):
     return max(0, ix) * max(0, iy)
 def barea(a): return (a[2] - a[0]) * (a[3] - a[1])
 DET = []   # dicts: x, y (base), w, style, kind, nums, box
+def seg_x(p, q, a, b):
+    d = lambda o, s, t: (s[0] - o[0]) * (t[1] - o[1]) - (s[1] - o[1]) * (t[0] - o[0])
+    return d(p, q, a) * d(p, q, b) < 0 and d(a, b, p) * d(a, b, q) < 0
+def crosses_road(x0, y0, x1, y1):
+    """does the way from the real house to its drawn spot cross a road (then the house would be drawn on the wrong side)"""
+    cells = {(int((x0 + (x1 - x0) * t) // 40), int((y0 + (y1 - y0) * t) // 40)) for t in (0, .25, .5, .75, 1)}
+    return any(seg_x((x0, y0), (x1, y1), a, b) for c in cells for a, b, _ in SEG_GRID.get(c, ()))
 def det_ok(x, y, w, style):
     if not inview(x, y, -20) or road_gap_fast(x, y) < w * .3 or road_gap_fast(x - w * .5, y) < 2 or road_gap_fast(x + w * .5, y) < 2: return False
-    if near_pts(x, y, RAIL_PTS, 24) or near_pts(x, y, STREAM_PTS, 20) or any(pip(x, y, q) for q in ponds): return False
-    if any(math.hypot(x - kx, y - ky) < kr * .7 + w * .3 for kx, ky, kr in KEEP_OUT): return False
-    if in_cell('G10', x, y) or math.hypot(x - 1772, y - 2128) < 100: return False
+    if near_pts(x, y, RAIL_PTS, 24) or near_pts(x, y, STREAM_PTS, 13) or any(pip(x, y, q) for q in ponds): return False
+    if any(math.hypot(x - kx, y - ky) < (PL * .55 if k is PITCH_KO else kr * .7) + w * .3 for k in KEEP_OUT for kx, ky, kr in (k,)): return False
     bx = dbox(x, y, w, style)
     if any(overlap(bx, lb) > 0 for lb in LM_BOX): return False
-    return all(overlap(bx, o['box']) < .22 * min(barea(bx), barea(o['box'])) for o in DET)
+    return all(overlap(bx, o['box']) < .3 * min(barea(bx), barea(o['box'])) for o in DET)
 order = []
 for i, b in enumerate(D['b']):
     if b[0] == 'church': continue
@@ -898,12 +904,14 @@ for pri, _, i, cx, cy, A, ns, kind in sorted(order):
         elif set(ns) & APARTMENTS: kind_d, style, w = 'flats', 1, 40
         else: kind_d = 'house'; w = max(14, min(22, 7 + A ** .5 * .7)); style = 1 if A > 260 else (rnd.choice([0, 0, 2]))
     else: kind_d, style, w = 'shed', 0, max(14, min(26, 6 + A ** .5 * .7))
-    for w_try in ((w, w - 3, 12) if ns else (w,)):
-        spot = None
-        for dx, dy in RINGS[:len(RINGS) if ns else 1 + 16 * 4]:
-            x, y = off_road_d(cx + dx, cy + dy, w_try * .45)
-            if math.hypot(x - cx, y - cy) > (80 if ns else 30): continue
-            if det_ok(x, y, w_try, style): spot = (x, y); break
+    spot = None
+    for side in ((True, False) if ns else (False,)):   # a numbered house: across the road only if its own side has no room
+        for w_try in ((w, w - 3, 12, 10) if ns else (w,)):
+            for dx, dy in RINGS[:len(RINGS) if ns else 1 + 16 * 4]:
+                x, y = off_road_d(cx + dx, cy + dy, w_try * .45)
+                if math.hypot(x - cx, y - cy) > (80 if ns else 30) or side and crosses_road(cx, cy, x, y): continue
+                if det_ok(x, y, w_try, style): spot = (x, y); break
+            if spot: break
         if spot: break
     if not spot: continue
     x, y = spot; w = w_try
