@@ -398,10 +398,15 @@ LANDMARKS = [('Obchod Enapo', shop, (-52, -6)), ('Hospoda Womická', pub, (18, -
              ]
 LK = 2.3
 lm_pts = []
+LM_D, LM_DK = [], .32   # zoomed-in landmarks: (name, x, y, scale); scale against the overview's
 LK_OF = {'Obchod Enapo': 1.9, 'Hospoda Womická': 1.9, 'Obecní úřad': 2.0}
 for name, fn, (dx, dy) in LANDMARKS:
-    x, y = POI[name]; x += dx; y += dy
-    add(y, scaled(x, y, LK_OF.get(name, LK), fn(x, y))); lm_pts.append((x, y))
+    x, y = POI[name]; x += dx; y += dy; k = LK_OF.get(name, LK); svg_ = fn(x, y)
+    o = (y, str(scaled(x, y, k, svg_))); sprites.append(o); TAG[id(o)] = 'o'; lm_pts.append((x, y))
+    # zoomed-in layer: smaller, and on the real building, so the houses round it can stand where they are
+    rx, ry = POI[name]; dk = k * LM_DK
+    d = (ry, f'<g transform="translate({rx:.1f} {ry:.1f}) scale({dk:.2f}) translate({-x:.1f} {-y:.1f})">{svg_}</g>'); sprites.append(d); TAG[id(d)] = 'd'
+    LM_D.append((name, rx, ry, dk))
 # kindergarten: building and its playground on the strip by the road (G7)
 KGX, KGY = 1686, 1668
 add(KGY, scaled(KGX, KGY, 1.9, kindergarten(KGX, KGY)))
@@ -527,7 +532,7 @@ def free_spot(c, margin=30, pref=None):
             if best is None or d > best[0]: best = (d, x, y)
     return best[1], best[2]
 KEEP_OUT = []          # (x, y, r): no house icons or trees here
-KEEP_OUT.append((POI['Sokolovna'][0] + 58, POI['Sokolovna'][1] - 80, 72))   # the wide Sokol hall
+KEEP_OUT.append((POI['Sokolovna'][0] + 58, POI['Sokolovna'][1] - 80, 72)); SOKOL_KO = KEEP_OUT[-1]   # the wide Sokol hall (overview only: the zoomed-in hall has its box)
 KEEP_OUT.append((FBX, FBY - 10, 62))   # the station footbridge
 def herd(c, kinds, spread=34, pref=None, anchor=None, keep=None):
     cx_, cy_ = anchor or free_spot(c, pref=pref); out = []
@@ -852,7 +857,8 @@ def road_gap_fast(x, y):
 RAIL_PTS = [q for r_ in rail for (ax, ay), (bx, by) in zip(r_, r_[1:]) for q in [(ax + (bx - ax) * k / 4, ay + (by - ay) * k / 4) for k in range(4)]]
 STREAM_PTS = [q for s_ in streams for (ax, ay), (bx, by) in zip(s_, s_[1:]) for q in [(ax + (bx - ax) * k / 4, ay + (by - ay) * k / 4) for k in range(4)]]
 def near_pts(x, y, pts, r): return any(abs(px_ - x) < r and abs(py_ - y) < r and math.hypot(px_ - x, py_ - y) < r for px_, py_ in pts)
-LM_BOX = [(lx - 30, ly - 58, lx + 30, ly + 10) for lx, ly in lm_pts]
+LM_BOX = [(lx - 30, ly - 58, lx + 30, ly + 10) for lx, ly in lm_pts[len(LM_D):]]   # the kindergarten, drawn the same on both layers
+LM_BOX += [(lx - 26 * k, ly - 50 * k, lx + 26 * k, ly + 8 * k) for _, lx, ly, k in LM_D]
 LM_BOX.append((FBX - 68, FBY - 52, FBX + 68, FBY + 10))   # the station footbridge and its stairs
 def off_road_d(x, y, need):
     for _ in range(4):
@@ -884,13 +890,21 @@ def crosses_road(x0, y0, x1, y1):
 def det_ok(x, y, w, style):
     if not inview(x, y, -20) or road_gap_fast(x, y) < w * .3 or road_gap_fast(x - w * .5, y) < 2 or road_gap_fast(x + w * .5, y) < 2: return False
     if near_pts(x, y, RAIL_PTS, 24) or near_pts(x, y, STREAM_PTS, 13) or any(pip(x, y, q) for q in ponds): return False
-    if any(math.hypot(x - kx, y - ky) < (PL * .55 if k is PITCH_KO else kr * .7) + w * .3 for k in KEEP_OUT for kx, ky, kr in (k,)): return False
+    if any(math.hypot(x - kx, y - ky) < (PL * .55 if k is PITCH_KO else kr * .7) + w * .3 for k in KEEP_OUT if k is not SOKOL_KO for kx, ky, kr in (k,)): return False
     bx = dbox(x, y, w, style)
     if any(overlap(bx, lb) > 0 for lb in LM_BOX): return False
     return all(overlap(bx, o['box']) < .3 * min(barea(bx), barea(o['box'])) for o in DET)
+# a landmark that is a numbered building (the pub is no. 291, ...) stands for that house on the zoomed-in layer
+LM_HOUSE = set()
+for name, lx, ly, k in LM_D:
+    d, bi = min((math.hypot(lx - x, ly - y), i) for i, (x, y) in enumerate(bcent))
+    if d < 18 and bnums.get(bi):
+        LM_HOUSE.add(bi); w_, h_ = 52 * k, 50 * k
+        DET.append({'x': round(lx, 1), 'y': round(ly, 1), 'w': round(w_, 1), 'h': round(h_, 1), 'kind': 'landmark', 'nums': sorted(set(bnums[bi]), key=numkey),
+                    'box': (lx - w_ / 2, ly - h_, lx + w_ / 2, ly + 8 * k), 'real': (round(bcent[bi][0]), round(bcent[bi][1]))})
 order = []
 for i, b in enumerate(D['b']):
-    if b[0] == 'church': continue
+    if b[0] == 'church' or i in LM_HOUSE: continue
     cx, cy = bcent[i]
     if not inview(cx, cy, -10): continue
     A = area(pairs(b[1:])); ns = sorted(set(bnums.get(i, [])), key=numkey)
