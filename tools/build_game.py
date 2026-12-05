@@ -35,6 +35,11 @@ else:
 
 svg = (ROOT / 'art' / 'omice-game-map.svg').read_text()
 inner = re.search(r'<svg[^>]*>(.*)</svg>\s*$', svg, re.S).group(1)
+# a blur filter is costly on every redraw (and grows with the zoom): fake the soft horizon mist with three pale strokes
+inner = re.sub(r'<filter id="soft".*?</filter>', '', inner, flags=re.S)
+inner, nsoft = re.subn(r'<path d="([^"]*)" fill="none" stroke="([^"]*)" stroke-width="([\d.]+)" filter="url\(#soft\)"/>',
+    lambda m: ''.join(f'<path d="{m[1]}" fill="none" stroke="{m[2]}" stroke-width="{float(m[3]) * k:.0f}" stroke-linecap="round" opacity="{o}"/>' for k, o in ((1.7, .3), (1.2, .45), (.7, .7))), inner)
+assert nsoft and 'url(#soft)' not in inner
 cfg = {'house': house, 'date': day.isoformat(), 'dateLabel': f'{day.day}. {day.month}. {day.year}', 'frame': FRAME, 'near': NEAR, 'span': SPAN}
 if a.dev: cfg.update(dev=True, pool=pool)
 hs = [[h['x'], h['y'], h['w'], h['h'], h['kind'], h['nums']] for h in houses]
