@@ -1,8 +1,10 @@
 """Builds the daily "find the house" page for one house.
 
-Usage: python3 tools/build_game.py [--house 334] [--date 2026-12-05] [-o play.html] [--list]
+Usage: python3 tools/build_game.py [--house 334] [--date 2026-12-05] [-o play.html] [--dev] [--list]
   --house   the house number to find (č. p. like 334, or ev. č. like ev.74); default: picked from --date
   --date    the day the page is for (default: today); with no --house it also picks the house, the same one every time
+  --dev     devel mode: a panel in the page to switch the house, restart, and show where it is;
+            ?house=334 or #house=334 in the URL also sets it
   --list    print the house numbers that can be targets and exit
 Needs art/omice-game-map.svg and art/houses.json from tools/draw_winter.py.
 """
@@ -19,7 +21,7 @@ pool = sorted({n for h in houses if h['kind'] in ('house', 'flats') for n in h['
 allnums = {n for h in houses for n in h['nums']}
 
 ap = argparse.ArgumentParser()
-ap.add_argument('--house'); ap.add_argument('--date'); ap.add_argument('-o', '--out', default=str(ROOT / 'play.html')); ap.add_argument('--list', action='store_true')
+ap.add_argument('--house'); ap.add_argument('--date'); ap.add_argument('-o', '--out', default=str(ROOT / 'play.html')); ap.add_argument('--list', action='store_true'); ap.add_argument('--dev', action='store_true')
 a = ap.parse_args()
 if a.list:
     print(' '.join(pool)); sys.exit()
@@ -34,10 +36,11 @@ else:
 svg = (ROOT / 'art' / 'omice-game-map.svg').read_text()
 inner = re.search(r'<svg[^>]*>(.*)</svg>\s*$', svg, re.S).group(1)
 cfg = {'house': house, 'date': day.isoformat(), 'dateLabel': f'{day.day}. {day.month}. {day.year}', 'frame': FRAME, 'near': NEAR, 'span': SPAN}
+if a.dev: cfg.update(dev=True, pool=pool)
 hs = [[h['x'], h['y'], h['w'], h['h'], h['kind'], h['nums']] for h in houses]
 page = (ROOT / 'game.html').read_text()
 for k, v in (('__CFG__', json.dumps(cfg, ensure_ascii=False)), ('__HOUSES__', json.dumps(hs, ensure_ascii=False, separators=(',', ':')))):
     assert '</' not in v; page = page.replace(k, v, 1)
 page = page.replace('__MAP__', inner, 1)
 pathlib.Path(a.out).write_text(page)
-print(f'{a.out}: house no. {house} for {day.isoformat()} ({len(page) // 1024} KB)')
+print(f'{a.out}: house no. {house} for {day.isoformat()} ({len(page) // 1024} KB){" devel mode" if a.dev else ""}')

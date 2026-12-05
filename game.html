@@ -52,6 +52,13 @@ h1{font:700 32px/1.05 Fredoka,sans-serif;margin:0;letter-spacing:-.02em}
 .acts button{flex:1 1 auto;min-height:44px;border-radius:12px;border:2px solid var(--ink);background:transparent;color:var(--ink);font:600 16px Fredoka,sans-serif;cursor:pointer;padding:0 12px}
 .acts button.go{background:var(--btn);color:var(--btnink)}
 .acts button:disabled{opacity:.4;cursor:default}
+.dev{border:2px dashed #c77a00;border-radius:12px;padding:10px 12px;background:#fff8e8;font-size:14px;display:grid;gap:8px}
+.dev[hidden]{display:none}
+.dev b{color:#8a5400}.dev p{margin:0;color:#6b5a3a;font-size:13px}
+.dev form,.dev .dacts{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.dev input{width:90px;min-height:40px;border:2px solid var(--ink);border-radius:10px;padding:0 8px;font:600 16px Fredoka,sans-serif}
+.dev button{min-height:40px;border-radius:10px;border:2px solid var(--ink);background:#fff;color:var(--ink);font:600 15px Fredoka,sans-serif;cursor:pointer;padding:0 10px}
+.devring{fill:none;stroke:#c77a00;stroke-width:4;stroke-dasharray:8 6;vector-effect:non-scaling-stroke}
 button:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
 .end{text-align:center;border:2px solid var(--ink);border-radius:16px;padding:14px;background:#fff8e1}
 .end .stars{font-size:34px;line-height:1;letter-spacing:4px;color:#f2b632}
@@ -96,6 +103,7 @@ h1,.sub,.log,.foot,.target p{display:none}
 <div class="fb" id="fb" aria-live="polite"></div>
 <div class="acts"><button id="bBack">Whole map</button><button id="bGive">Give up</button><button id="bShare" class="go" hidden>Copy result</button></div>
 <ol class="log" id="log"></ol>
+<div class="dev" id="dev" hidden><b>Devel mode</b><form id="dForm"><label for="dHouse">House</label><input id="dHouse" list="dList" autocomplete="off" inputmode="text"><datalist id="dList"></datalist><button>Play</button></form><div class="dacts"><button id="dRand" type="button">Random</button><button id="dShow" type="button">Show it</button><button id="dReset" type="button">Restart</button></div><p>Progress here is kept apart from the daily game.</p></div>
 <p class="foot">Map drawn from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> data, © OpenStreetMap contributors. Today's result is kept in this browser.</p>
 </aside>
 <script id="cfg" type="application/json">__CFG__</script>
@@ -107,13 +115,20 @@ const HS=JSON.parse(document.getElementById('houses').textContent).map(h=>({x:h[
 const $=id=>document.getElementById(id),svg=$('map'),stage=$('stage'),ui=$('ui');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const [X0,Y0,VW,VH]=CFG.frame,NEAR=CFG.near,SPAN=CFG.span;
-const ti=HS.findIndex(h=>h.n.includes(CFG.house)),T=HS[ti],TX=T.x,TY=T.y-T.h/2;
+const ALL=new Set(HS.flatMap(h=>h.n));
+let ti,T,TX,TY;
+function aim(n){CFG.house=n;ti=HS.findIndex(h=>h.n.includes(n));T=HS[ti];TX=T.x;TY=T.y-T.h/2}
+// devel mode: the house can be changed in the page (panel, ?house=, #house=); remembered in this browser
+if(CFG.dev){let o=null;try{o=new URLSearchParams(location.search).get('house')||new URLSearchParams(location.hash.slice(1)).get('house')||localStorage.getItem('omice-dev-house')}catch(_){}
+ if(o&&ALL.has(o))CFG.house=o}
+aim(CFG.house);
 const isEv=n=>n.startsWith('ev.'),numText=n=>isEv(n)?n.slice(3):n;
 const centre=h=>[h.x,h.y-h.h/2];
 // ---------- state, kept per day in this browser ----------
-const KEY=`omice-house:${CFG.date}:${CFG.house}`;
-let S;try{S=JSON.parse(localStorage.getItem(KEY))}catch(_){}
-if(!S||!Array.isArray(S.taps))S={mode:'far',zc:null,taps:[],found:false,gave:false};
+let KEY,S;
+function load(){KEY=CFG.dev?`omice-house:dev:${CFG.house}`:`omice-house:${CFG.date}:${CFG.house}`;S=null;try{S=JSON.parse(localStorage.getItem(KEY))}catch(_){}
+ if(!S||!Array.isArray(S.taps))S={mode:'far',zc:null,taps:[],found:false,gave:false}}
+load();
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(_){}};
 const done=()=>S.found||S.gave;
 // ---------- camera ----------
@@ -206,9 +221,19 @@ $('bBack').onclick=()=>{setMode('far');save();render();overview(800)};
 $('bGive').onclick=()=>{S.gave=true;S.zc=[TX,TY];setMode('near');save();render();closeUp(TX,TY,1000)};
 $('bShare').onclick=async()=>{const t=shareText();try{await navigator.clipboard.writeText(t);toast('Result copied')}catch(_){toast(t.split('\n')[1])}};
 // ---------- start ----------
-setMode(done()?'near':S.mode);if(done())S.zc=S.zc||[TX,TY];
-new ResizeObserver(resize).observe(stage);resize();render();
-if(done())closeUp(TX,TY,0);else if(S.mode==='near')closeUp(...S.zc,0);else{overview(0);toast(`Find house no. ${numText(CFG.house)}`)}
+function start(ms){setMode(done()?'near':S.mode);if(done())S.zc=S.zc||[TX,TY];render();
+ if(done())closeUp(TX,TY,ms);else if(S.mode==='near')closeUp(...S.zc,ms);else{overview(ms);toast(`Find house no. ${numText(CFG.house)}`)}}
+new ResizeObserver(resize).observe(stage);resize();start(0);
+// ---------- devel panel ----------
+if(CFG.dev){const d=$('dev');d.hidden=false;const inp=$('dHouse'),nums=[...ALL].sort((a,b)=>isEv(a)-isEv(b)||parseInt(numText(a))-parseInt(numText(b)));
+ $('dList').innerHTML=nums.map(n=>`<option value="${esc(n)}">`).join('');inp.value=CFG.house;
+ const go=n=>{n=n.trim().replace(/^ev\.?\s*/i,'ev.');if(!ALL.has(n)){toast(`No house no. ${n} on the map`);inp.value=CFG.house;return}
+  try{localStorage.setItem('omice-dev-house',n)}catch(_){};aim(n);load();inp.value=n;start(600)};
+ $('dForm').onsubmit=e=>{e.preventDefault();go(inp.value)};
+ $('dRand').onclick=()=>go(CFG.pool[Math.floor(Math.random()*CFG.pool.length)]);
+ $('dReset').onclick=()=>{try{localStorage.removeItem(KEY)}catch(_){};load();start(600)};
+ $('dShow').onclick=()=>{fly(TX,TY,lims()[1],700);toast(`No. ${numText(CFG.house)} is here`);const r=document.createElementNS(NS,'circle');
+  r.setAttribute('cx',TX);r.setAttribute('cy',TY);r.setAttribute('r',Math.max(T.w,T.h)*.8);r.setAttribute('class','devring');ui.appendChild(r);setTimeout(()=>r.remove(),2500)}}
 }
 </script>
 </body>
