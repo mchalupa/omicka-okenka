@@ -114,7 +114,7 @@ body.bottom .steps span{padding:4px 6px}</style>
 <svg id="map" xmlns="http://www.w3.org/2000/svg" aria-label="Zimní obrázková mapa Omic">__MAP__<g id="ui"></g></svg>
 <div class="zoom"><button id="zin" aria-label="Přiblížit">+</button><button id="zout" aria-label="Oddálit">−</button><button id="zfit" aria-label="Celá mapa">⤢</button><button id="devBtn" class="devbtn" aria-label="Vývojový režim" hidden>⚙</button></div>
 <div class="toast" id="toast" role="status"></div>
-<div class="intro" id="intro" hidden><div class="bubble" role="dialog" aria-labelledby="iClue"><div id="iPlate"></div><strong id="iClue"></strong><p id="iHint"></p><button id="iGo" type="button">Hrát</button></div></div>
+<div class="intro" id="intro" hidden><div class="bubble" role="dialog" aria-labelledby="iClue"><div id="iPlate"></div><strong id="iClue"></strong><p id="iHint"></p><button id="iGo" type="button">Hledat</button></div></div>
 </div>
 <div class="dev" id="dev" role="dialog" aria-label="Vývojový režim" hidden><div class="dhead"><b>Vývojový režim</b><button id="dClose" type="button" aria-label="Zavřít">×</button></div><form id="dForm"><label for="dHouse">Dům</label><input id="dHouse" list="dList" autocomplete="off" inputmode="text"><datalist id="dList"></datalist><button>Hrát</button></form><div class="dacts"><button id="dRand" type="button">Náhodný</button><button id="dShow" type="button">Ukázat</button><button id="dReset" type="button">Znovu</button></div><p>Postup se tu ukládá zvlášť, denní hru neovlivní.</p></div>
 <aside>
@@ -154,12 +154,13 @@ const done=()=>S.found||S.gave;
 // ---------- camera ----------
 let W=1,Hh=1,ppm=.3,cx=X0+VW/2,cy=Y0+VH/2,fit=.3,vx=cx,vy=cy,vp=ppm,live=false;
 const nearP=()=>Math.min(W,Hh)/SPAN;
-const lims=()=>S.mode==='near'?[nearP()*.75,nearP()*4]:[fit,fit*3];
+const lims=()=>done()?[fit,nearP()*4]:S.mode==='near'?[nearP()*.75,nearP()*4]:[fit,fit*3];
 function clampV(){const[a,b]=lims();ppm=Math.min(Math.max(ppm,a),b);
- if(S.mode==='near'&&S.zc){const R=SPAN,dx=cx-S.zc[0],dy=cy-S.zc[1],r=Math.hypot(dx,dy);if(r>R){cx=S.zc[0]+dx/r*R;cy=S.zc[1]+dy/r*R}}
+ if(S.mode==='near'&&S.zc&&!done()){const R=SPAN,dx=cx-S.zc[0],dy=cy-S.zc[1],r=Math.hypot(dx,dy);if(r>R){cx=S.zc[0]+dx/r*R;cy=S.zc[1]+dy/r*R}}
  const hw=W/2/ppm,hh=Hh/2/ppm;cx=2*hw>=VW?X0+VW/2:Math.min(Math.max(cx,X0+hw),X0+VW-hw);cy=2*hh>=VH?Y0+VH/2:Math.min(Math.max(cy,Y0+hh),Y0+VH-hh)}
 // view(): redraw the map at the camera; peek(): during a drag or pinch only move the drawn picture (cheap), view() at the end
-function view(){clampV();live=false;vx=cx;vy=cy;vp=ppm;const vw=W/ppm,vh=Hh/ppm;svg.style.transform='';svg.setAttribute('viewBox',`${cx-vw/2} ${cy-vh/2} ${vw} ${vh}`);scaleUI()}
+function view(){clampV();live=false;vx=cx;vy=cy;vp=ppm;const vw=W/ppm,vh=Hh/ppm;svg.style.transform='';svg.setAttribute('viewBox',`${cx-vw/2} ${cy-vh/2} ${vw} ${vh}`);
+ if(done()){const n=ppm>=nearP()*.45;if(n!==svg.classList.contains('near')){svg.classList.toggle('near',n);drawUI()}}scaleUI()}
 function peek(){clampV();live=true;const k=ppm/vp;svg.style.transform=`translate(${W/2-k*W/2+(vx-cx)*ppm}px,${Hh/2-k*Hh/2+(vy-cy)*ppm}px) scale(${k})`}
 let wheelT;
 const resize=()=>{const r=stage.getBoundingClientRect();W=r.width||1;Hh=r.height||1;fit=Math.min(W/VW,Hh/VH);view()};
@@ -181,7 +182,7 @@ stage.addEventListener('pointerup',up);stage.addEventListener('pointercancel',up
 stage.addEventListener('wheel',e=>{e.preventDefault();zoomAt(Math.exp(-e.deltaY*.0015),e.clientX,e.clientY,peek);clearTimeout(wheelT);wheelT=setTimeout(view,180)},{passive:false});
 const ctr=()=>{const r=stage.getBoundingClientRect();return[r.left+W/2,r.top+Hh/2]};
 $('zin').onclick=()=>zoomAt(1.5,...ctr());$('zout').onclick=()=>zoomAt(1/1.5,...ctr());
-$('zfit').onclick=()=>S.mode==='near'?closeUp(...S.zc):overview();
+$('zfit').onclick=()=>done()?(ppm>fit*1.2?overview():closeUp(TX,TY)):S.mode==='near'?closeUp(...S.zc):overview();   // after the end: whole map <-> the house
 // ---------- game ----------
 const heat=d=>Math.max(0,Math.min(1,1-Math.log(Math.max(d,12)/12)/Math.log(1500/12)));
 const hcol=t=>`hsl(${Math.round(215*(1-t))} 80% 42%)`;
@@ -210,13 +211,13 @@ function scaleUI(){const k=1/ppm;ui.querySelectorAll('[data-x]').forEach(g=>g.se
 const g=(x,y,inner,extra='')=>`<g data-x="${x}" data-y="${y}" transform="translate(${x} ${y}) scale(${1/ppm})" ${extra}>${inner}</g>`;
 function plate(n,red=true){const t=n?numText(n):'kůlna',w=Math.max(30,t.length*10+14),c=!n?'#8a97a6':isEv(n)?'#2c5aa0':'#d23b33';
  return`<rect x="${-w/2}" y="-24" width="${w}" height="20" rx="4" fill="${c}" stroke="#fff" stroke-width="2"/><text y="-9" text-anchor="middle" font-size="14" fill="#fff">${esc(t)}</text>`}
-function drawUI(){let h='';const near=S.mode==='near',last=S.taps[S.taps.length-1];
+function drawUI(){let h='';const near=svg.classList.contains('near'),last=S.taps[S.taps.length-1];
  const lastFar=S.taps.filter(t=>t.m==='far').pop();
  S.taps.forEach(t=>{if((t.m==='near')!==near&&!(near&&t===lastFar))return;const c=hcol(heat(t.d)),isLast=t===last&&!done()||near&&t===lastFar;
   if(t.m==='far')h+=g(t.x,t.y,`${isLast?`<circle class="ring" r="16" opacity=".55" fill="none" stroke="${c}" stroke-width="3"/>`:''}<circle r="${isLast?9:7}" fill="${c}" stroke="#1d3347" stroke-width="2.5"/>${isLast?`<text y="-16" text-anchor="middle" font-size="15" fill="#1d3347" stroke="#fff" stroke-width="4" paint-order="stroke">${fmt(t.d)}</text>`:''}`);
   else if(t.h!==ti){const H=HS[t.h];const dt=fmt(t.d),dw=dt.length*8+22;
    h+=g(H.x,H.y-H.h,`${plate(H.n[0])}<g transform="translate(0 -38)"><rect x="${-dw/2}" y="-10" width="${dw}" height="20" rx="10" fill="#fff" stroke="${c}" stroke-width="2.5"/><circle cx="${-dw/2+10}" r="4.5" fill="${c}"/><text x="5" y="5" text-anchor="middle" font-size="${isLast?14:13}" fill="#1d3347">${dt}</text></g>`,`opacity="${isLast?1:.9}"`)}});
- if(done()&&near){const t=`<g class="pop"><path d="M0 0c-6-10-17-16-17-28a17 17 0 0134 0c0 12-11 18-17 28z" fill="${S.found?'#ffd66b':'#fff'}" stroke="#1d3347" stroke-width="2.5"/><text y="-23" text-anchor="middle" font-size="${CFG.house.length>4?11:15}" fill="#d23b33">${esc(numText(CFG.house))}</text></g><circle class="ring" r="16" opacity=".55" fill="none" stroke="#d23b33" stroke-width="4"/>`;
+ if(done()){const t=`<g class="pop"><path d="M0 0c-6-10-17-16-17-28a17 17 0 0134 0c0 12-11 18-17 28z" fill="${S.found?'#ffd66b':'#fff'}" stroke="#1d3347" stroke-width="2.5"/><text y="-23" text-anchor="middle" font-size="${CFG.house.length>4?11:15}" fill="#d23b33">${esc(numText(CFG.house))}</text></g><circle class="ring" r="16" opacity=".55" fill="none" stroke="#d23b33" stroke-width="4"/>`;
   h+=g(T.x,T.y-T.h-4,t)}
  ui.innerHTML=h}
 // ---------- card ----------
@@ -238,10 +239,10 @@ function render(){const ev=isEv(CFG.house),num=numText(CFG.house),n=S.taps.lengt
   const w=last.m==='far'?(last.d<=NEAR?'Blízko!':wordFar(last.d)):wordNear(last.d),H=last.m==='near'?HS[last.h]:null;
   const who=H?(H.n.length?`Tohle je č. ${esc(numText(H.n[0]))}. `:'Tohle je kůlna. '):'';
   fb.innerHTML=`<div class="word" style="color:${hcol(heat(last.d))}">${w}</div><div class="dist">${who}${last.m==='far'&&last.d<=NEAR?'Teď vyber dům.':`Hledaný dům je <b>${fmt(last.d)}</b> odtud. ${tr}`}</div><div class="thermo"><i style="left:${(heat(last.d)*100).toFixed(1)}%"></i></div>`}
- $('bBack').hidden=!near||done();$('bGive').hidden=done();$('bShare').hidden=!done();
+ $('bBack').hidden=!near&&!done();$('bGive').hidden=done();$('bShare').hidden=!done();
  $('log').innerHTML=S.taps.map((t,i)=>`<li><span>${i+1}. ${t.m==='far'?'Mapa':t.h===ti?`Č. ${esc(num)}`:HS[t.h].n.length?`Č. ${esc(numText(HS[t.h].n[0]))}`:'Kůlna'}</span><span>${t.d===0?'🏠':fmt(t.d)}</span></li>`).reverse().join('');
  drawUI()}
-$('bBack').onclick=()=>{setMode('far');save();render();overview()};
+$('bBack').onclick=()=>{if(!done()){setMode('far');save();render()}overview()};
 $('bGive').onclick=()=>{S.gave=true;S.zc=[TX,TY];setMode('near');save();render();closeUp(TX,TY)};
 $('bShare').onclick=async()=>{const t=shareText();try{await navigator.clipboard.writeText(t);toast('Výsledek zkopírován')}catch(_){toast(t.split('\n')[1])}};
 // ---------- start ----------
