@@ -71,7 +71,6 @@ h1{font:700 32px/1.05 Fredoka,sans-serif;margin:0;letter-spacing:-.02em}
 .devring{fill:none;stroke:#c77a00;stroke-width:4;stroke-dasharray:8 6;vector-effect:non-scaling-stroke}
 button:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
 .end{text-align:center;border:2px solid var(--ink);border-radius:16px;padding:14px;background:#fff8e1}
-.end .stars{font-size:34px;line-height:1;letter-spacing:4px;color:#f2b632}
 .end b{display:block;font:700 26px/1.15 Fredoka,sans-serif;margin-top:6px}
 .end p{margin:6px 0 0;color:var(--soft)}
 .trail{font-size:20px;letter-spacing:2px;margin-top:6px;word-break:break-all}
@@ -103,7 +102,6 @@ body.bottom .thermo i{top:-5px;height:16px}
 body.bottom .fb .thermo,body.bottom .fb .end{grid-column:1/-1}
 body.bottom .acts button,body.bottom .acts a{min-height:38px;font-size:15px}
 body.bottom .end{padding:6px}
-body.bottom .end .stars{font-size:24px}
 body.bottom .end b{font-size:19px;margin-top:2px}
 body.bottom .end p{display:none}
 body.bottom .trail{font-size:16px;margin-top:2px}
@@ -224,10 +222,14 @@ function drawUI(){let h='';const near=svg.classList.contains('near'),last=S.taps
   h+=g(T.x,T.y-T.h-4,t)}
  ui.innerHTML=h}
 // ---------- card ----------
-const STARS=n=>n<=3?3:n<=6?2:1;
 const emoji=t=>t.d===0?'🏠':t.d<60?'🟥':t.d<150?'🟧':t.d<400?'🟨':'🟦';
-// the house in Mapy.com (opens the app on a phone that has it): map metres back to latitude and longitude, see tools/prep.py
-function mapLink(h){const g=CFG.geo,lat=(g.n-h.r[1]/g.ky).toFixed(6),lon=(g.w+h.r[0]/g.kx).toFixed(6);return`https://mapy.com/fnc/v1/showmap?mapset=basic&center=${lon},${lat}&zoom=18&marker=true`}
+// the house in the phone's map app: Android offers its map apps (geo:), an iPhone opens Apple Maps, a computer Mapy.com;
+// map metres back to latitude and longitude, see tools/prep.py
+function mapLink(h){const g=CFG.geo,lat=(g.n-h.r[1]/g.ky).toFixed(6),lon=(g.w+h.r[0]/g.kx).toFixed(6),ua=navigator.userAgent;
+ const name=`Omice ${isEv(CFG.house)?'ev. '+numText(CFG.house):CFG.house}`;
+ if(/Android/i.test(ua))return`geo:${lat},${lon}?q=${lat},${lon}(${encodeURIComponent(name)})`;
+ if(/iPhone|iPad|iPod/.test(ua)||/Macintosh/.test(ua)&&navigator.maxTouchPoints>1)return`https://maps.apple.com/?ll=${lat},${lon}&q=${encodeURIComponent(name)}&z=18`;
+ return`https://mapy.com/fnc/v1/showmap?mapset=basic&center=${lon},${lat}&zoom=18&marker=true`}
 const clue=()=>(CFG.clue||'Najdi dům č. {n}').split('{n}').map(esc).join(esc(numText(CFG.house)));
 const plateHTML=()=>{const ev=isEv(CFG.house),show=(CFG.clue||'{n}').includes('{n}');return show?`<div class="plate${ev?' ev':''}"><b>${esc(numText(CFG.house))}</b><small>${ev?'ev. č.':'č. p.'}</small></div>`:'<div class="plate"><b>?</b><small>dům</small></div>'};
 const HINT_FAR='Ťukni do mapy, kde si myslíš, že dům je. Když budeš blízko, mapa se přiblíží a ukáže všechny domy.';
@@ -236,8 +238,8 @@ function render(){const ev=isEv(CFG.house),num=numText(CFG.house),n=S.taps.lengt
  $('target').innerHTML=`${plateHTML()}<strong>${clue()}</strong><p>${done()?'':near?'Ťukni na dům, o kterém si myslíš, že to je. Špatný ukáže své číslo.':HINT_FAR}</p>`;
  $('steps').innerHTML=`<span class="${near||done()?'ok':'on'}">1. Přibliž se</span><span class="${done()?'ok':near?'on':''}">2. Vyber dům</span>`;
  const fb=$('fb');
- if(done()){const st=STARS(n);
-  fb.innerHTML=`<div class="end">${S.found?`<div class="stars" aria-label="${st} ze 3 hvězd">${'★'.repeat(st)}${'☆'.repeat(3-st)}</div><b>Nalezeno na ${n} ťuknutí</b>`:`<b>Tady to bylo</b>`}<div class="trail">${S.taps.map(emoji).join('')}</div><p>Zítra nový dům.</p></div>`}
+ if(done()){
+  fb.innerHTML=`<div class="end">${S.found?`<b>Nalezeno na ${n} ťuknutí</b>`:`<b>Tady to bylo</b>`}<div class="trail">${S.taps.map(emoji).join('')}</div><p>Zítra nový dům.</p></div>`}
  else if(!last)fb.innerHTML=`<div class="word">Kde to je?</div><div class="dist">Ťukni do mapy. Každé ťuknutí ti řekne, jestli přihořívá.</div><div class="thermo"><i></i></div>`;
  else{const prev=S.taps.length>1?S.taps[S.taps.length-2]:null,tr=!prev?'':last.d<prev.d-8?'Tepleji než minule.':last.d>prev.d+8?'Chladněji než minule.':'Asi stejně jako minule.';
   const w=last.m==='far'?(last.d<=NEAR?'Blízko!':wordFar(last.d)):wordNear(last.d),H=last.m==='near'?HS[last.h]:null;
