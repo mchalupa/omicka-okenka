@@ -1,0 +1,32 @@
+# Builds the game (devel mode for now) and publishes it on the gh-pages branch, served by GitHub Pages.
+# Runs on every push and each night after midnight Czech time, so that the day's house changes.
+name: pages
+on:
+  push:
+    branches: [master]
+  schedule:
+    - cron: '5 22 * * *'   # 00:05 in Prague in summer
+    - cron: '5 23 * * *'   # 00:05 in Prague in winter
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: pages
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          mkdir site
+          python3 tools/build_game.py --dev --date "$(TZ=Europe/Prague date +%F)" -o site/index.html
+          touch site/.nojekyll
+      - name: Publish on gh-pages
+        run: |
+          cd site
+          git init -q -b gh-pages
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git add -A
+          git commit -qm "Game for $(TZ=Europe/Prague date +%F) from ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
