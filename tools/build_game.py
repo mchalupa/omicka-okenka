@@ -11,7 +11,7 @@ Usage: python3 tools/build_game.py [--house 334] [--date 2026-12-05] [-o play.ht
   --list    print the house numbers that can be targets and exit
 Needs art/omice-game-map.svg and art/houses.json from tools/draw_winter.py.
 """
-import argparse, math, datetime, hashlib, json, pathlib, re, sys
+import argparse, math, random, datetime, hashlib, json, pathlib, re, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 FRAME = (700, 560, 1700, 2360)   # X0, Y0, VW, VH of the winter map (see draw_winter.py)
@@ -48,6 +48,20 @@ cfg = {'house': house, 'date': day.isoformat(), 'dateLabel': f'{day.day}. {day.m
 cfg['okenko'] = a.okenko
 if a.clue: cfg['clue'] = a.clue
 if a.dev: cfg.update(dev=True, pool=pool)
+# snow glints (drawn by the page on a layer of their own over the map): spots on open snow, away from the drawn roads,
+# the railway and the streams, and below the forest band at the top; a fixed seed keeps them in place
+data = json.loads((ROOT / 'data.json').read_text())
+def lines(ls):
+    return [((p[i], p[i + 1]), (p[i + 2], p[i + 3])) for p in ls for i in range(0, len(p) - 3, 2)]
+KEEP = [(s, 24) for k in ('main', 'res', 'svc', 'platform') for s in lines(data['hw'].get(k, []))] + [(s, 22) for s in lines(data['rail'])] + [(s, 16) for s in lines(data['stream'])]
+def seg_d(x, y, a, b):
+    dx, dy = b[0] - a[0], b[1] - a[1]; l2 = dx * dx + dy * dy or 1e-9
+    t = max(0, min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / l2)); return math.hypot(x - a[0] - dx * t, y - a[1] - dy * t)
+rg = random.Random(7); glint = []
+while len(glint) < 420:
+    x, y = rg.uniform(FRAME[0] + 15, FRAME[0] + FRAME[2] - 15), rg.uniform(FRAME[1] + 300, FRAME[1] + FRAME[3] - 15)
+    if all(seg_d(x, y, a, b) > r for (a, b), r in KEEP): glint.append([round(x), round(y)])
+cfg['glint'] = glint
 hs = [[h['x'], h['y'], h['w'], h['h'], h['kind'], h['nums'], [round(v) for v in h['real']]] for h in houses]
 page = (ROOT / 'game.html').read_text()
 for k, v in (('__CFG__', json.dumps(cfg, ensure_ascii=False)), ('__HOUSES__', json.dumps(hs, ensure_ascii=False, separators=(',', ':')))):

@@ -19,6 +19,14 @@ body{background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-s
 #stage{position:relative;overflow:hidden;background:#f1f6fb;touch-action:none;cursor:crosshair}
 #map{position:absolute;inset:0;width:100%;height:100%;display:block;user-select:none;-webkit-user-select:none}
 #map{transform-origin:0 0;will-change:transform}
+/* snow glints: a layer of their own over the map; they only fade and scale (done by the GPU), so the map is never redrawn for them */
+#glint{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#glint.off{visibility:hidden}
+#glint b{position:absolute;left:-11px;top:-11px;width:22px;height:22px;will-change:transform}
+#glint i{display:block;width:100%;height:100%;opacity:0;transform:scale(.2);will-change:transform,opacity;animation:tw var(--d,4s) ease-in-out var(--w,0s) infinite;
+ background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-10 -10 20 20'%3E%3Cpath d='M0-10L1.6-1.6 10 0 1.6 1.6 0 10-1.6 1.6-10 0-1.6-1.6z' fill='%23fff' stroke='%235f97cc' stroke-width='.8' stroke-linejoin='round'/%3E%3Ccircle r='1.6' fill='%23fff'/%3E%3C/svg%3E") center/70% no-repeat,radial-gradient(circle,rgba(255,255,255,.95) 0,rgba(150,195,235,.45) 22%,rgba(150,195,235,0) 55%)}
+@keyframes tw{0%,55%,100%{opacity:0;transform:scale(.2) rotate(0)}72%{opacity:1;transform:scale(1) rotate(25deg)}88%{opacity:0;transform:scale(.4) rotate(45deg)}}
+@media (prefers-reduced-motion:reduce){#glint{display:none}}
 #map .d,#map.near .o{display:none}
 #map.near .d{display:inline}
 #ui text{font-family:Fredoka,Nunito,sans-serif;font-weight:700}
@@ -113,6 +121,7 @@ body.bottom .steps span{padding:4px 6px}</style>
 <body>
 <div id="stage">
 <svg id="map" xmlns="http://www.w3.org/2000/svg" aria-label="Zimní obrázková mapa Omic">__MAP__<g id="ui"></g></svg>
+<div id="glint" aria-hidden="true"></div>
 <div class="zoom"><button id="zin" aria-label="Přiblížit">+</button><button id="zout" aria-label="Oddálit">−</button><button id="zfit" aria-label="Celá mapa">⤢</button><button id="devBtn" class="devbtn" aria-label="Vývojový režim" hidden>⚙</button></div>
 <div class="toast" id="toast" role="status"></div>
 <div class="intro" id="intro" hidden><div class="bubble" role="dialog" aria-labelledby="iTitle"><strong id="iTitle"></strong><p id="iClue" class="clue"></p><p id="iHint"></p><button id="iGo" type="button">Hledat</button></div></div>
@@ -163,8 +172,19 @@ function clampV(){const[a,b]=lims();ppm=Math.min(Math.max(ppm,a),b);
  const hw=W/2/ppm,hh=Hh/2/ppm;cx=2*hw>=VW?X0+VW/2:Math.min(Math.max(cx,X0+hw),X0+VW-hw);cy=2*hh>=VH?Y0+VH/2:Math.min(Math.max(cy,Y0+hh),Y0+VH-hh)}
 // view(): redraw the map at the camera; peek(): during a drag or pinch only move the drawn picture (cheap), view() at the end
 function view(){clampV();live=false;vx=cx;vy=cy;vp=ppm;const vw=W/ppm,vh=Hh/ppm;svg.style.transform='';svg.setAttribute('viewBox',`${cx-vw/2} ${cy-vh/2} ${vw} ${vh}`);
- if(done()){const n=ppm>=nearP()*.45;if(n!==svg.classList.contains('near')){svg.classList.toggle('near',n);drawUI()}}scaleUI()}
-function peek(){clampV();live=true;const k=ppm/vp;svg.style.transform=`translate(${W/2-k*W/2+(vx-cx)*ppm}px,${Hh/2-k*Hh/2+(vy-cy)*ppm}px) scale(${k})`}
+ if(done()){const n=ppm>=nearP()*.45;if(n!==svg.classList.contains('near')){svg.classList.toggle('near',n);drawUI()}}scaleUI();placeGlints()}
+function peek(){clampV();live=true;glintEl.classList.add('off');const k=ppm/vp;svg.style.transform=`translate(${W/2-k*W/2+(vx-cx)*ppm}px,${Hh/2-k*Hh/2+(vy-cy)*ppm}px) scale(${k})`}
+// snow glints: a few at a time twinkle on snowy spots in view (on house roofs too when zoomed in); placed once per redraw
+const glintEl=$('glint'),GN=18,GS=[];
+for(let k=0;k<GN;k++){const b=document.createElement('b'),i=document.createElement('i');i.style.setProperty('--d',(3.2+Math.random()*2.6).toFixed(2)+'s');i.style.setProperty('--w',(-Math.random()*6).toFixed(2)+'s');b.appendChild(i);glintEl.appendChild(b);GS.push(b)}
+let roofs=null;
+function placeGlints(){glintEl.classList.remove('off');
+ const near=svg.classList.contains('near'),x0=cx-W/2/ppm,y0=cy-Hh/2/ppm,x1=cx+W/2/ppm,y1=cy+Hh/2/ppm,inV=p=>p[0]>x0&&p[0]<x1&&p[1]>y0&&p[1]<y1;
+ if(near&&!roofs)roofs=HS.filter(h=>h.k!=='shed'&&h.k!=='landmark').map(h=>[h.x+(Math.random()-.5)*h.w*.5,h.y-h.h*.82]);
+ const pts=(CFG.glint||[]).filter(inV).concat(near?roofs.filter(inV):[]);
+ for(let k=pts.length-1;k>0;k--){const j=Math.random()*(k+1)|0;[pts[k],pts[j]]=[pts[j],pts[k]]}
+ const n=Math.min(GN,pts.length,Math.round(W*Hh/14000));
+ GS.forEach((b,k)=>{if(k<n){b.style.transform=`translate(${((pts[k][0]-x0)*ppm).toFixed(1)}px,${((pts[k][1]-y0)*ppm).toFixed(1)}px)`;b.style.display=''}else b.style.display='none'})}
 let wheelT;
 const resize=()=>{const r=stage.getBoundingClientRect();W=r.width||1;Hh=r.height||1;fit=Math.min(W/VW,Hh/VH);view()};
 const toMap=(sx,sy)=>{const r=stage.getBoundingClientRect();return[cx+(sx-r.left-W/2)/ppm,cy+(sy-r.top-Hh/2)/ppm]};
