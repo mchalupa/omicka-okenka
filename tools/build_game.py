@@ -1,8 +1,10 @@
 """Builds the daily "find the house" page for one house.
 
-Usage: python3 tools/build_game.py [--house 334] [--date 2026-12-05] [-o play.html] [--dev] [--list]
+Usage: python3 tools/build_game.py [--house 334] [--date 2026-12-05] [-o play.html] [--clue 'Najdi dům č. {n}'] [--dev] [--list]
   --house   the house number to find (č. p. like 334, or ev. č. like ev.74); default: picked from --date
   --date    the day the page is for (default: today); with no --house it also picks the house, the same one every time
+  --clue    the clue shown at the start and in the panel; {n} is the house number (default 'Najdi dům č. {n}');
+            a clue without {n} hides the number (a '?' plate)
   --dev     devel mode: a panel in the page to switch the house, restart, and show where it is;
             ?house=334 or #house=334 in the URL also sets it
   --list    print the house numbers that can be targets and exit
@@ -21,7 +23,7 @@ pool = sorted({n for h in houses if h['kind'] in ('house', 'flats') for n in h['
 allnums = {n for h in houses for n in h['nums']}
 
 ap = argparse.ArgumentParser()
-ap.add_argument('--house'); ap.add_argument('--date'); ap.add_argument('-o', '--out', default=str(ROOT / 'play.html')); ap.add_argument('--list', action='store_true'); ap.add_argument('--dev', action='store_true')
+ap.add_argument('--house'); ap.add_argument('--date'); ap.add_argument('-o', '--out', default=str(ROOT / 'play.html')); ap.add_argument('--list', action='store_true'); ap.add_argument('--dev', action='store_true'); ap.add_argument('--clue')
 a = ap.parse_args()
 if a.list:
     print(' '.join(pool)); sys.exit()
@@ -41,6 +43,7 @@ inner, nsoft = re.subn(r'<path d="([^"]*)" fill="none" stroke="([^"]*)" stroke-w
     lambda m: ''.join(f'<path d="{m[1]}" fill="none" stroke="{m[2]}" stroke-width="{float(m[3]) * k:.0f}" stroke-linecap="round" opacity="{o}"/>' for k, o in ((1.7, .3), (1.2, .45), (.7, .7))), inner)
 assert nsoft and 'url(#soft)' not in inner
 cfg = {'house': house, 'date': day.isoformat(), 'dateLabel': f'{day.day}. {day.month}. {day.year}', 'frame': FRAME, 'near': NEAR, 'span': SPAN}
+if a.clue: cfg['clue'] = a.clue
 if a.dev: cfg.update(dev=True, pool=pool)
 hs = [[h['x'], h['y'], h['w'], h['h'], h['kind'], h['nums']] for h in houses]
 page = (ROOT / 'game.html').read_text()
