@@ -1,10 +1,11 @@
 """Builds the daily page of the game Omická okénka (find the house with the okénko) for one house.
 
-Usage: python3 tools/build_game.py [--house 334] [--date 2026-12-05] [-o play.html] [--clue 'Najdi okénko na domě č. {n}'] [--dev] [--list]
+Usage: python3 tools/build_game.py [--house 334] [--date 2026-12-05] [-o play.html] [--okenko 6] [--clue 'Dnes bez nápovědy'] [--dev] [--list]
   --house   the house number to find (č. p. like 334, or ev. č. like ev.74); default: picked from --date
   --date    the day the page is for (default: today); with no --house it also picks the house, the same one every time
-  --clue    the clue shown at the start and in the panel; {n} is the house number (default 'Najdi okénko na domě č. {n}');
-            a clue without {n} hides the number (a '?' plate)
+  --okenko  the number of the okénko: 'Najdi okénko č. 6' (default 6)
+  --clue    the day's clue under it, at the start and in the panel (default 'Dnes bez nápovědy');
+            the house number itself is shown only once the game ends
   --dev     devel mode: a panel in the page to switch the house, restart, and show where it is;
             ?house=334 or #house=334 in the URL also sets it
   --list    print the house numbers that can be targets and exit
@@ -23,7 +24,7 @@ pool = sorted({n for h in houses if h['kind'] in ('house', 'flats') for n in h['
 allnums = {n for h in houses for n in h['nums']}
 
 ap = argparse.ArgumentParser()
-ap.add_argument('--house'); ap.add_argument('--date'); ap.add_argument('-o', '--out', default=str(ROOT / 'play.html')); ap.add_argument('--list', action='store_true'); ap.add_argument('--dev', action='store_true'); ap.add_argument('--clue')
+ap.add_argument('--house'); ap.add_argument('--date'); ap.add_argument('-o', '--out', default=str(ROOT / 'play.html')); ap.add_argument('--list', action='store_true'); ap.add_argument('--dev', action='store_true'); ap.add_argument('--clue'); ap.add_argument('--okenko', default='6')
 a = ap.parse_args()
 if a.list:
     print(' '.join(pool)); sys.exit()
@@ -44,6 +45,7 @@ inner, nsoft = re.subn(r'<path d="([^"]*)" fill="none" stroke="([^"]*)" stroke-w
 assert nsoft and 'url(#soft)' not in inner
 cfg = {'house': house, 'date': day.isoformat(), 'dateLabel': f'{day.day}. {day.month}. {day.year}', 'frame': FRAME, 'near': NEAR, 'span': SPAN,
        'geo': {'w': 16.428, 'n': 49.183, 'kx': round(111320 * math.cos(math.radians((49.155 + 49.183) / 2)), 3), 'ky': 111200}}   # the projection of tools/prep.py
+cfg['okenko'] = a.okenko
 if a.clue: cfg['clue'] = a.clue
 if a.dev: cfg.update(dev=True, pool=pool)
 hs = [[h['x'], h['y'], h['w'], h['h'], h['kind'], h['nums'], [round(v) for v in h['real']]] for h in houses]

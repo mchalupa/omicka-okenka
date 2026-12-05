@@ -67,6 +67,8 @@ h1{font:700 32px/1.05 Fredoka,sans-serif;margin:0;letter-spacing:-.02em}
 .bubble .plate{grid-row:auto}
 .bubble strong{font:700 26px/1.15 Fredoka,sans-serif}
 .bubble p{margin:0;color:var(--soft);font-size:15px;line-height:1.4}
+.bubble p.clue{color:var(--ink);font:600 18px/1.3 Fredoka,sans-serif}
+.target .clue{display:block;color:var(--ink);font-weight:700}
 .bubble button{margin-top:4px;min-height:44px;padding:0 28px;border-radius:12px;border:2px solid var(--ink);background:var(--btn);color:var(--btnink);font:600 17px Fredoka,sans-serif;cursor:pointer}
 .devring{fill:none;stroke:#c77a00;stroke-width:4;stroke-dasharray:8 6;vector-effect:non-scaling-stroke}
 button:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
@@ -113,7 +115,7 @@ body.bottom .steps span{padding:4px 6px}</style>
 <svg id="map" xmlns="http://www.w3.org/2000/svg" aria-label="Zimní obrázková mapa Omic">__MAP__<g id="ui"></g></svg>
 <div class="zoom"><button id="zin" aria-label="Přiblížit">+</button><button id="zout" aria-label="Oddálit">−</button><button id="zfit" aria-label="Celá mapa">⤢</button><button id="devBtn" class="devbtn" aria-label="Vývojový režim" hidden>⚙</button></div>
 <div class="toast" id="toast" role="status"></div>
-<div class="intro" id="intro" hidden><div class="bubble" role="dialog" aria-labelledby="iClue"><div id="iPlate"></div><strong id="iClue"></strong><p id="iHint"></p><button id="iGo" type="button">Hledat</button></div></div>
+<div class="intro" id="intro" hidden><div class="bubble" role="dialog" aria-labelledby="iTitle"><strong id="iTitle"></strong><p id="iClue" class="clue"></p><p id="iHint"></p><button id="iGo" type="button">Hledat</button></div></div>
 </div>
 <div class="dev" id="dev" role="dialog" aria-label="Vývojový režim" hidden><div class="dhead"><b>Vývojový režim</b><button id="dClose" type="button" aria-label="Zavřít">×</button></div><form id="dForm"><label for="dHouse">Dům</label><input id="dHouse" list="dList" autocomplete="off" inputmode="text"><datalist id="dList"></datalist><button>Hrát</button></form><div class="dacts"><button id="dRand" type="button">Náhodný</button><button id="dShow" type="button">Ukázat</button><button id="dReset" type="button">Znovu</button></div><p>Postup se tu ukládá zvlášť, denní hru neovlivní.</p></div>
 <aside>
@@ -231,12 +233,15 @@ function mapLink(h){const g=CFG.geo,lat=(g.n-h.r[1]/g.ky).toFixed(6),lon=(g.w+h.
  if(/Android/i.test(ua))return`https://www.google.com/maps/search/?api=1&query=${lat},${lon}`;
  if(/iPhone|iPad|iPod/.test(ua)||/Macintosh/.test(ua)&&navigator.maxTouchPoints>1)return`https://maps.apple.com/?ll=${lat},${lon}&q=${encodeURIComponent(name)}&z=18`;
  return`https://mapy.com/fnc/v1/showmap?mapset=basic&center=${lon},${lat}&zoom=18&marker=true`}
-const clue=()=>(CFG.clue||'Najdi okénko na domě č. {n}').split('{n}').map(esc).join(esc(numText(CFG.house)));
-const plateHTML=()=>{const ev=isEv(CFG.house),show=(CFG.clue||'{n}').includes('{n}');return show?`<div class="plate${ev?' ev':''}"><b>${esc(numText(CFG.house))}</b><small>${ev?'ev. č.':'č. p.'}</small></div>`:'<div class="plate"><b>?</b><small>dům</small></div>'};
+// the day's okénko and its clue; the house number stays hidden until the end
+const title=()=>`Najdi okénko č. ${esc(CFG.okenko)}`;
+const clue=()=>esc(CFG.clue||'Dnes bez nápovědy');
+const plateHTML=()=>{if(!done())return`<div class="plate"><b>${esc(CFG.okenko)}</b><small>okénko</small></div>`;
+ const ev=isEv(CFG.house);return`<div class="plate${ev?' ev':''}"><b>${esc(numText(CFG.house))}</b><small>${ev?'ev. č.':'č. p.'}</small></div>`};
 const HINT_FAR='Ťukni do mapy, kde si myslíš, že okénko je. Když budeš blízko, mapa se přiblíží a ukáže všechny domy.';
 function render(){const ev=isEv(CFG.house),num=numText(CFG.house),n=S.taps.length,last=S.taps[S.taps.length-1],near=S.mode==='near';
  $('sub').textContent=`Omice · ${CFG.dateLabel} · ${CFG.dev?'vývojový režim':'každý den jiné okénko'}`;
- $('target').innerHTML=`${plateHTML()}<strong>${clue()}</strong><p>${done()?'':near?'Ťukni na dům, kde si myslíš, že okénko je. Špatný ukáže své číslo.':HINT_FAR}</p>`;
+ $('target').innerHTML=`${plateHTML()}<strong>${title()}</strong><p>${done()?'':`<span class="clue">${clue()}</span>`+(near?'Ťukni na dům, kde si myslíš, že okénko je. Špatný ukáže své číslo.':HINT_FAR)}</p>`;
  $('steps').innerHTML=`<span class="${near||done()?'ok':'on'}">1. Přibliž se</span><span class="${done()?'ok':near?'on':''}">2. Vyber dům</span>`;
  const fb=$('fb');
  if(done()){
@@ -254,7 +259,7 @@ $('bGive').onclick=()=>{S.gave=true;S.zc=[TX,TY];setMode('near');save();render()
 // ---------- start ----------
 function start(){free=false;setMode(done()?'near':S.mode);if(done())S.zc=S.zc||[TX,TY];render();
  if(done())closeUp(TX,TY);else if(S.mode==='near')closeUp(...S.zc);else overview();
- if(!S.taps.length&&!done()){$('iPlate').innerHTML=plateHTML();$('iClue').innerHTML=clue();$('iHint').textContent=HINT_FAR;$('intro').hidden=false}}
+ if(!S.taps.length&&!done()){$('iTitle').innerHTML=title();$('iClue').innerHTML=clue();$('iHint').textContent=HINT_FAR;$('intro').hidden=false}}
 const closeIntro=()=>{$('intro').hidden=true};
 $('intro').addEventListener('click',closeIntro);addEventListener('keydown',e=>{if(!$('intro').hidden&&(e.key==='Escape'||e.key==='Enter'))closeIntro()});
 // panel beside or below the map: whichever leaves the whole map drawn bigger
