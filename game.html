@@ -48,8 +48,9 @@ h1{font:700 32px/1.05 Fredoka,sans-serif;margin:0;letter-spacing:-.02em}
 .thermo{height:14px;border-radius:999px;border:2px solid var(--ink);background:linear-gradient(90deg,#3d8bf0,#5cc4e8,#ffd23f,#ff8a3d,#e8332a);position:relative}
 .thermo i{position:absolute;top:-6px;width:6px;height:22px;border-radius:3px;background:var(--ink);transform:translateX(-50%);transition:left .4s;left:0}
 .acts{display:flex;gap:8px;flex-wrap:wrap}
-.acts button{flex:1 1 auto;min-height:44px;border-radius:12px;border:2px solid var(--ink);background:transparent;color:var(--ink);font:600 16px Fredoka,sans-serif;cursor:pointer;padding:0 12px}
-.acts button.go{background:var(--btn);color:var(--btnink)}
+.acts [hidden]{display:none}
+.acts button,.acts a{display:flex;align-items:center;justify-content:center;text-decoration:none;box-sizing:border-box;flex:1 1 auto;min-height:44px;border-radius:12px;border:2px solid var(--ink);background:transparent;color:var(--ink);font:600 16px Fredoka,sans-serif;cursor:pointer;padding:0 12px}
+.acts .go{background:var(--btn);color:var(--btnink)}
 .acts button:disabled{opacity:.4;cursor:default}
 .dev{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:20;width:min(320px,calc(100vw - 24px));box-shadow:0 10px 40px #1d334766;border:2px dashed #c77a00;border-radius:12px;padding:10px 12px;background:#fff8e8;font-size:14px;display:grid;gap:8px}
 .dev[hidden]{display:none}
@@ -100,7 +101,7 @@ body.bottom .fb .dist{font-size:14px;line-height:1.3}
 body.bottom .thermo{height:10px}
 body.bottom .thermo i{top:-5px;height:16px}
 body.bottom .fb .thermo,body.bottom .fb .end{grid-column:1/-1}
-body.bottom .acts button{min-height:38px;font-size:15px}
+body.bottom .acts button,body.bottom .acts a{min-height:38px;font-size:15px}
 body.bottom .end{padding:6px}
 body.bottom .end .stars{font-size:24px}
 body.bottom .end b{font-size:19px;margin-top:2px}
@@ -122,7 +123,7 @@ body.bottom .steps span{padding:4px 6px}</style>
 <div class="target" id="target"></div>
 <div class="steps" id="steps"></div>
 <div class="fb" id="fb" aria-live="polite"></div>
-<div class="acts"><button id="bBack">Celá mapa</button><button id="bGive">Vzdávám to</button><button id="bShare" class="go" hidden>Zkopírovat výsledek</button></div>
+<div class="acts"><button id="bBack">Celá mapa</button><button id="bGive">Vzdávám to</button><a id="bMap" class="go" target="_blank" rel="noopener" hidden>Do mapy</a></div>
 <ol class="log" id="log"></ol>
 <p class="foot">Mapa podle dat <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, © přispěvatelé OpenStreetMap. Dnešní výsledek se ukládá v tomto prohlížeči.</p>
 </aside>
@@ -131,7 +132,7 @@ body.bottom .steps span{padding:4px 6px}</style>
 <script>
 {
 const CFG=JSON.parse(document.getElementById('cfg').textContent);
-const HS=JSON.parse(document.getElementById('houses').textContent).map(h=>({x:h[0],y:h[1],w:h[2],h:h[3],k:h[4],n:h[5]}));
+const HS=JSON.parse(document.getElementById('houses').textContent).map(h=>({x:h[0],y:h[1],w:h[2],h:h[3],k:h[4],n:h[5],r:h[6]}));
 const $=id=>document.getElementById(id),svg=$('map'),stage=$('stage'),ui=$('ui');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const [X0,Y0,VW,VH]=CFG.frame,NEAR=CFG.near,SPAN=CFG.span;
@@ -223,7 +224,8 @@ function drawUI(){let h='';const near=svg.classList.contains('near'),last=S.taps
 // ---------- card ----------
 const STARS=n=>n<=3?3:n<=6?2:1;
 const emoji=t=>t.d===0?'🏠':t.d<60?'🟥':t.d<150?'🟧':t.d<400?'🟨':'🟦';
-function shareText(){const n=S.taps.length;return`Omice · ${CFG.dateLabel} · dům č. ${CFG.house}\n${S.taps.map(emoji).join('')}${S.found?` nalezeno na ${n} ťuknutí`:' vzdáno'}`}
+// the house in Mapy.com (opens the app on a phone that has it): map metres back to latitude and longitude, see tools/prep.py
+function mapLink(h){const g=CFG.geo,lat=(g.n-h.r[1]/g.ky).toFixed(6),lon=(g.w+h.r[0]/g.kx).toFixed(6);return`https://mapy.com/fnc/v1/showmap?mapset=basic&center=${lon},${lat}&zoom=18&marker=true`}
 const clue=()=>(CFG.clue||'Najdi dům č. {n}').split('{n}').map(esc).join(esc(numText(CFG.house)));
 const plateHTML=()=>{const ev=isEv(CFG.house),show=(CFG.clue||'{n}').includes('{n}');return show?`<div class="plate${ev?' ev':''}"><b>${esc(numText(CFG.house))}</b><small>${ev?'ev. č.':'č. p.'}</small></div>`:'<div class="plate"><b>?</b><small>dům</small></div>'};
 const HINT_FAR='Ťukni do mapy, kde si myslíš, že dům je. Když budeš blízko, mapa se přiblíží a ukáže všechny domy.';
@@ -239,12 +241,11 @@ function render(){const ev=isEv(CFG.house),num=numText(CFG.house),n=S.taps.lengt
   const w=last.m==='far'?(last.d<=NEAR?'Blízko!':wordFar(last.d)):wordNear(last.d),H=last.m==='near'?HS[last.h]:null;
   const who=H?(H.n.length?`Tohle je č. ${esc(numText(H.n[0]))}. `:'Tohle je kůlna. '):'';
   fb.innerHTML=`<div class="word" style="color:${hcol(heat(last.d))}">${w}</div><div class="dist">${who}${last.m==='far'&&last.d<=NEAR?'Teď vyber dům.':`Hledaný dům je <b>${fmt(last.d)}</b> odtud. ${tr}`}</div><div class="thermo"><i style="left:${(heat(last.d)*100).toFixed(1)}%"></i></div>`}
- $('bBack').hidden=!near&&!done();$('bGive').hidden=done();$('bShare').hidden=!done();
+ $('bBack').hidden=!near&&!done();$('bGive').hidden=done();$('bMap').hidden=!done();if(done())$('bMap').href=mapLink(T);
  $('log').innerHTML=S.taps.map((t,i)=>`<li><span>${i+1}. ${t.m==='far'?'Mapa':t.h===ti?`Č. ${esc(num)}`:HS[t.h].n.length?`Č. ${esc(numText(HS[t.h].n[0]))}`:'Kůlna'}</span><span>${t.d===0?'🏠':fmt(t.d)}</span></li>`).reverse().join('');
  drawUI()}
 $('bBack').onclick=()=>{if(!done()){setMode('far');save();render()}overview()};
 $('bGive').onclick=()=>{S.gave=true;S.zc=[TX,TY];setMode('near');save();render();closeUp(TX,TY)};
-$('bShare').onclick=async()=>{const t=shareText();try{await navigator.clipboard.writeText(t);toast('Výsledek zkopírován')}catch(_){toast(t.split('\n')[1])}};
 // ---------- start ----------
 function start(){setMode(done()?'near':S.mode);if(done())S.zc=S.zc||[TX,TY];render();
  if(done())closeUp(TX,TY);else if(S.mode==='near')closeUp(...S.zc);else overview();

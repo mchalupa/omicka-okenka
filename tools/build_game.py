@@ -10,7 +10,7 @@ Usage: python3 tools/build_game.py [--house 334] [--date 2026-12-05] [-o play.ht
   --list    print the house numbers that can be targets and exit
 Needs art/omice-game-map.svg and art/houses.json from tools/draw_winter.py.
 """
-import argparse, datetime, hashlib, json, pathlib, re, sys
+import argparse, math, datetime, hashlib, json, pathlib, re, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 FRAME = (700, 560, 1700, 2360)   # X0, Y0, VW, VH of the winter map (see draw_winter.py)
@@ -42,10 +42,11 @@ inner = re.sub(r'<filter id="soft".*?</filter>', '', inner, flags=re.S)
 inner, nsoft = re.subn(r'<path d="([^"]*)" fill="none" stroke="([^"]*)" stroke-width="([\d.]+)" filter="url\(#soft\)"/>',
     lambda m: ''.join(f'<path d="{m[1]}" fill="none" stroke="{m[2]}" stroke-width="{float(m[3]) * k:.0f}" stroke-linecap="round" opacity="{o}"/>' for k, o in ((1.7, .3), (1.2, .45), (.7, .7))), inner)
 assert nsoft and 'url(#soft)' not in inner
-cfg = {'house': house, 'date': day.isoformat(), 'dateLabel': f'{day.day}. {day.month}. {day.year}', 'frame': FRAME, 'near': NEAR, 'span': SPAN}
+cfg = {'house': house, 'date': day.isoformat(), 'dateLabel': f'{day.day}. {day.month}. {day.year}', 'frame': FRAME, 'near': NEAR, 'span': SPAN,
+       'geo': {'w': 16.428, 'n': 49.183, 'kx': round(111320 * math.cos(math.radians((49.155 + 49.183) / 2)), 3), 'ky': 111200}}   # the projection of tools/prep.py
 if a.clue: cfg['clue'] = a.clue
 if a.dev: cfg.update(dev=True, pool=pool)
-hs = [[h['x'], h['y'], h['w'], h['h'], h['kind'], h['nums']] for h in houses]
+hs = [[h['x'], h['y'], h['w'], h['h'], h['kind'], h['nums'], [round(v) for v in h['real']]] for h in houses]
 page = (ROOT / 'game.html').read_text()
 for k, v in (('__CFG__', json.dumps(cfg, ensure_ascii=False)), ('__HOUSES__', json.dumps(hs, ensure_ascii=False, separators=(',', ':')))):
     assert '</' not in v; page = page.replace(k, v, 1)
