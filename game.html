@@ -70,22 +70,37 @@ button:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
 .foot{margin-top:auto;font-size:13px;color:var(--soft)}
 .foot a{color:inherit}
 @media(prefers-reduced-motion:reduce){.thermo i{transition:none}}
-@media(max-width:860px){
-body{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
-aside{border-left:0;border-top:3px solid var(--ink);padding:8px 12px;gap:6px;max-height:36vh}
-h1,.sub,.log,.foot,.target p,.steps{display:none}
-.target{padding:4px 8px;gap:0 10px;border-radius:12px}
-.plate{grid-row:auto;min-width:52px;padding:2px 6px 3px}.plate b{font-size:20px}.plate small{font-size:10px;margin-top:1px}
-.target strong{font-size:17px}
-.fb{grid-template-columns:auto minmax(0,1fr);align-items:center;gap:4px 12px}
-.fb .word{font-size:20px}.fb .dist{font-size:14px;line-height:1.3}.thermo{height:10px}.thermo i{top:-5px;height:16px}
-.fb .thermo,.fb .end{grid-column:1/-1}
-.acts button{min-height:38px;font-size:15px}
-.dev{padding:6px 8px;gap:4px}.dev p{display:none}.dev input,.dev button{min-height:34px}
-.end{padding:6px}.end .stars{font-size:24px}.end b{font-size:19px;margin-top:2px}.end p{display:none}.trail{font-size:16px;margin-top:2px}
-.steps{font-size:13px}.steps span{padding:4px 6px}
-}
-</style>
+/* panel below the map (chosen in script when that leaves the map bigger) */
+body.bottom aside{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:10px}
+body.bottom aside>*{grid-column:1/-1}
+body.bottom aside>.target{grid-column:1;border:0;padding:0;background:none}
+body.bottom aside>.fb{grid-column:2}
+body.bottom .target strong{display:none}
+body.bottom{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+body.bottom aside{border-left:0;border-top:3px solid var(--ink);padding:8px 12px;gap:6px;max-height:40vh}
+body.bottom h1,body.bottom .sub,body.bottom .log,body.bottom .foot,body.bottom .target p,body.bottom .steps{display:none}
+body.bottom .target{padding:4px 8px;gap:0 10px;border-radius:12px}
+body.bottom .plate{grid-row:auto;min-width:52px;padding:2px 6px 3px}
+body.bottom .plate b{font-size:20px}
+body.bottom .plate small{font-size:10px;margin-top:1px}
+body.bottom .target strong{font-size:17px}
+body.bottom .fb{grid-template-columns:auto minmax(0,1fr);align-items:center;gap:4px 12px}
+body.bottom .fb .word{font-size:20px}
+body.bottom .fb .dist{font-size:14px;line-height:1.3}
+body.bottom .thermo{height:10px}
+body.bottom .thermo i{top:-5px;height:16px}
+body.bottom .fb .thermo,body.bottom .fb .end{grid-column:1/-1}
+body.bottom .acts button{min-height:38px;font-size:15px}
+body.bottom .dev{padding:6px 8px;gap:4px}
+body.bottom .dev p{display:none}
+body.bottom .dev input,body.bottom .dev button{min-height:34px}
+body.bottom .end{padding:6px}
+body.bottom .end .stars{font-size:24px}
+body.bottom .end b{font-size:19px;margin-top:2px}
+body.bottom .end p{display:none}
+body.bottom .trail{font-size:16px;margin-top:2px}
+body.bottom .steps{font-size:13px}
+body.bottom .steps span{padding:4px 6px}</style>
 </head>
 <body>
 <div id="stage">
@@ -221,6 +236,11 @@ $('bShare').onclick=async()=>{const t=shareText();try{await navigator.clipboard.
 // ---------- start ----------
 function start(){setMode(done()?'near':S.mode);if(done())S.zc=S.zc||[TX,TY];render();
  if(done())closeUp(TX,TY);else if(S.mode==='near')closeUp(...S.zc);else{overview();toast(`Najdi dům č. ${numText(CFG.house)}`)}}
+// panel beside or below the map: whichever leaves the whole map drawn bigger
+function layout(){const b=document.body,w=innerWidth,h=innerHeight,was=b.classList.contains('bottom');
+ b.classList.add('bottom');const ah=document.querySelector('aside').offsetHeight+3;
+ const below=Math.min(w/VW,(h-ah)/VH),beside=w>=600?Math.min((w-300)/VW,h/VH):0;b.classList.toggle('bottom',below>beside*1.02||(was&&below>=beside*.98))}
+addEventListener('resize',layout);layout();
 new ResizeObserver(resize).observe(stage);resize();start();
 // ---------- devel panel ----------
 if(CFG.dev){const d=$('dev');d.hidden=false;const inp=$('dHouse'),nums=[...ALL].sort((a,b)=>isEv(a)-isEv(b)||parseInt(numText(a))-parseInt(numText(b)));
