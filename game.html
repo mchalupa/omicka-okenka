@@ -223,11 +223,12 @@ function drawUI(){let h='';const near=svg.classList.contains('near'),last=S.taps
  ui.innerHTML=h}
 // ---------- card ----------
 const emoji=t=>t.d===0?'🏠':t.d<60?'🟥':t.d<150?'🟧':t.d<400?'🟨':'🟦';
-// the house in the phone's map app: Android offers its map apps (geo:), an iPhone opens Apple Maps, a computer Mapy.com;
+// the house in the phone's map app: an ordinary web link that the phone hands to its app (a geo: link may be blocked inside an embedding page):
+// Android Google Maps, iPhone Apple Maps, a computer Mapy.com in the browser;
 // map metres back to latitude and longitude, see tools/prep.py
 function mapLink(h){const g=CFG.geo,lat=(g.n-h.r[1]/g.ky).toFixed(6),lon=(g.w+h.r[0]/g.kx).toFixed(6),ua=navigator.userAgent;
  const name=`Omice ${isEv(CFG.house)?'ev. '+numText(CFG.house):CFG.house}`;
- if(/Android/i.test(ua))return`geo:${lat},${lon}?q=${lat},${lon}(${encodeURIComponent(name)})`;
+ if(/Android/i.test(ua))return`https://www.google.com/maps/search/?api=1&query=${lat},${lon}`;
  if(/iPhone|iPad|iPod/.test(ua)||/Macintosh/.test(ua)&&navigator.maxTouchPoints>1)return`https://maps.apple.com/?ll=${lat},${lon}&q=${encodeURIComponent(name)}&z=18`;
  return`https://mapy.com/fnc/v1/showmap?mapset=basic&center=${lon},${lat}&zoom=18&marker=true`}
 const clue=()=>(CFG.clue||'Najdi dům č. {n}').split('{n}').map(esc).join(esc(numText(CFG.house)));

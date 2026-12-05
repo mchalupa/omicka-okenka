@@ -594,6 +594,7 @@ def goal3d(P, u, gw, gh, sg):
 
 # football pitch in E9: as big as fits between the roads, seen from the side
 PCX, PCY, PL, PW = best_fit('E9', 120, 76, -2, step=3, near=(1462, 1905), ymax=1946)
+PL0 = PL; PL, PW = PL * .72, PW * .72   # a bit smaller than fits, so that it leaves the houses beside it free
 PP = pitch3d(PCX, PCY, PL, PW)
 for sg in (-1, 1):
     gx, gy = PP(sg * PL / 2, 0); add(gy + PW * .1, goal3d(PP, sg * PL / 2, PW * .3, 13, -sg))
@@ -601,7 +602,7 @@ for u, v in ((-1, -1), (1, -1), (-1, 1), (1, 1)):     # corner flags
     fx, fy = PP(u * PL / 2, v * PW / 2); add(fy, f'<path d="M{fx:.1f} {fy:.1f}v-10" stroke="{INK}" stroke-width="1"/><path d="M{fx:.1f} {fy-10:.1f}l6 2-6 2z" fill="#f2c94c"/>')
 bx_, by_ = PP(PL * .12, PW * .1)
 add(by_, scaled(bx_, by_, 1.4, '<circle cx="{0}" cy="{1}" r="3.2" fill="#fff" stroke="{2}" stroke-width="1"/><path d="M{0} {3}l1.6 1.4-.6 2h-2l-.6-2z" fill="{2}"/>'.format(round(bx_, 1), round(by_ - 3, 1), INK, round(by_ - 4.6, 1))))
-KEEP_OUT.append((PCX, PCY, PL * .64))
+KEEP_OUT.append((PCX, PCY, PL0 * .64))
 
 # F10: small (tennis) court between the roads, by the real sports ground
 CCX, CCY, CL, CW = best_fit('F10', 52, 28, -6, step=2, near=(1582, 2165), turn=True)
