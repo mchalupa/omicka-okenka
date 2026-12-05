@@ -1,9 +1,9 @@
-"""Builds the daily "find the house" page for one house.
+"""Builds the daily page of the game Omická okénka (find the house with the okénko) for one house.
 
-Usage: python3 tools/build_game.py [--house 334] [--date 2026-12-05] [-o play.html] [--clue 'Najdi dům č. {n}'] [--dev] [--list]
+Usage: python3 tools/build_game.py [--house 334] [--date 2026-12-05] [-o play.html] [--clue 'Najdi okénko na domě č. {n}'] [--dev] [--list]
   --house   the house number to find (č. p. like 334, or ev. č. like ev.74); default: picked from --date
   --date    the day the page is for (default: today); with no --house it also picks the house, the same one every time
-  --clue    the clue shown at the start and in the panel; {n} is the house number (default 'Najdi dům č. {n}');
+  --clue    the clue shown at the start and in the panel; {n} is the house number (default 'Najdi okénko na domě č. {n}');
             a clue without {n} hides the number (a '?' plate)
   --dev     devel mode: a panel in the page to switch the house, restart, and show where it is;
             ?house=334 or #house=334 in the URL also sets it
