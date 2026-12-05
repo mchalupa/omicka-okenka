@@ -338,8 +338,7 @@ def sokolovna(x, y):
     return (f'<ellipse cx="{x+6:.1f}" cy="{y+1.5:.1f}" rx="38" ry="5" fill="{SHADOW}" opacity=".55"/>'
             f'<rect x="{x-29:.1f}" y="{y-27:.1f}" width="58" height="27" fill="#f4e2b8"/>'
             f'<path d="M{x-32:.1f} {y-26:.1f}Q{x:.1f} {y-52:.1f} {x+32:.1f} {y-26:.1f}z" fill="#2f6b5a"/><path d="M{x-29:.1f} {y-29.5:.1f}Q{x:.1f} {y-53:.1f} {x+29:.1f} {y-29.5:.1f}z" fill="#fff"/>'
-            + ''.join(f'<path d="M{x-23+i*11.2:.1f} {y-8:.1f}v-10a2.6 2.6 0 0 1 5.2 0v10z" fill="{WIN_LIT}"/>' for i in range(5))
-            + f'<rect x="{x-13:.1f}" y="{y-46:.1f}" width="26" height="8" rx="2" fill="#d23b33"/><text x="{x:.1f}" y="{y-39.8:.1f}" font-size="6.2" text-anchor="middle" fill="#fff" font-family="Fredoka,Nunito,sans-serif" font-weight="700">SOKOL</text>')
+            + ''.join(f'<path d="M{x-23+i*11.2:.1f} {y-8:.1f}v-10a2.6 2.6 0 0 1 5.2 0v10z" fill="{WIN_LIT}"/>' for i in range(5)))
 def halt(x, y):
     return (f'<rect x="{x-18:.1f}" y="{y-4:.1f}" width="36" height="4" fill="#c9c2b8"/><rect x="{x-11:.1f}" y="{y-19:.1f}" width="2.2" height="15" fill="{INK}"/><rect x="{x+9:.1f}" y="{y-19:.1f}" width="2.2" height="15" fill="{INK}"/>'
             + snowroof([(x - 16, y - 18), (x - 7, y - 26), (x + 16, y - 26), (x + 16, y - 18)], '#2f6b5a')
@@ -361,8 +360,7 @@ def kindergarten(x, y):
          f'<rect x="{x-17:.1f}" y="{y-19:.1f}" width="34" height="19" fill="#fff1c9"/>'
          + ''.join(f'<rect x="{x-17+i*34/6:.1f}" y="{y-6:.1f}" width="{34/6+.2:.2f}" height="2.6" fill="{c}"/>' for i, c in enumerate(['#e0533d', '#f29a3a', '#f2c94c', '#6cbf6a', '#4a90d9', '#9b6bcc']))
          + snowroof([(x - 20, y - 18), (x - 13, y - 28), (x + 13, y - 28), (x + 20, y - 18)], '#e0533d')
-         + ''.join(window(x - 15.5 + i * 6.2, y - 16, 4.4, 6) for i in range(5))
-         + f'<rect x="{x-9:.1f}" y="{y-36:.1f}" width="18" height="8" rx="2" fill="#4a90d9"/><text x="{x:.1f}" y="{y-29.8:.1f}" font-size="6.2" text-anchor="middle" fill="#fff" font-family="Fredoka,Nunito,sans-serif" font-weight="700">MŠ</text>')
+         + ''.join(window(x - 15.5 + i * 6.2, y - 16, 4.4, 6) for i in range(5)))
     return s
 def slide(x, y):
     return (f'<path d="M{x-6:.1f} {y:.1f}v-16M{x-2:.1f} {y:.1f}v-16M{x-6:.1f} {y-5:.1f}h4M{x-6:.1f} {y-10:.1f}h4" stroke="#4a90d9" stroke-width="1.6"/>'
@@ -379,8 +377,7 @@ def shop(x, y):
             f'<rect x="{x-21:.1f}" y="{y-26:.1f}" width="42" height="5" fill="#2f8a5a"/><rect x="{x-20:.1f}" y="{y-29:.1f}" width="40" height="4" rx="2" fill="#fff"/>'
             f'<rect x="{x-16:.1f}" y="{y-17:.1f}" width="20" height="11" fill="{WIN_LIT}"/><path d="M{x-6:.1f} {y-17:.1f}v11" stroke="#e8a83a" stroke-width="1"/>'
             + ''.join(f'<circle cx="{x-13+i*4.5:.1f}" cy="{y-8.5:.1f}" r="1.6" fill="{c}"/>' for i, c in enumerate(['#e0533d', '#f29a3a', '#6cbf6a', '#e0533d']))
-            + f'<path d="M{x+7:.1f} {y:.1f}v-14h9v14z" fill="#9fc6e0"/><path d="M{x+11.5:.1f} {y-14:.1f}v14" stroke="#fff" stroke-width=".8"/>'
-            f'<rect x="{x-17:.1f}" y="{y-38:.1f}" width="34" height="8" rx="2" fill="#2f8a5a"/><text x="{x:.1f}" y="{y-32:.1f}" font-size="5" text-anchor="middle" fill="#fff" font-family="Fredoka,Nunito,sans-serif" font-weight="700">SAMOOBSLUHA</text>')
+            + f'<path d="M{x+7:.1f} {y:.1f}v-14h9v14z" fill="#9fc6e0"/><path d="M{x+11.5:.1f} {y-14:.1f}v14" stroke="#fff" stroke-width=".8"/>')
 def pub(x, y):
     """the village pub (hospoda): green, two storeys, with a beer-mug sign"""
     return (f'<ellipse cx="{x+4:.1f}" cy="{y+1.5:.1f}" rx="24" ry="4" fill="{SHADOW}" opacity=".55"/>'
@@ -391,14 +388,14 @@ def pub(x, y):
             + f'<path d="M{x-4:.1f} {y:.1f}v-12a4 4 0 0 1 8 0v12z" fill="#7a4f36"/>'
             f'<path d="M{x+18:.1f} {y-24:.1f}h8M{x+24:.1f} {y-24:.1f}v3" stroke="{INK}" stroke-width="1.2"/>'
             f'<rect x="{x+20:.1f}" y="{y-21:.1f}" width="8" height="10" rx="1.5" fill="#f2b632" stroke="{INK}" stroke-width=".8"/><path d="M{x+20:.1f} {y-20:.1f}h8" stroke="#fff" stroke-width="2.4"/>'
-            f'<path d="M{x+28:.1f} {y-19:.1f}q3 0 3 3t-3 3" fill="none" stroke="{INK}" stroke-width=".9"/>'
-            f'<rect x="{x-14:.1f}" y="{y-54:.1f}" width="28" height="8" rx="2" fill="#2f6b3a"/><text x="{x:.1f}" y="{y-48:.1f}" font-size="5.4" text-anchor="middle" fill="#fff" font-family="Fredoka,Nunito,sans-serif" font-weight="700">HOSPODA</text>')
+            f'<path d="M{x+28:.1f} {y-19:.1f}q3 0 3 3t-3 3" fill="none" stroke="{INK}" stroke-width=".9"/>')
 LANDMARKS = [('Obchod Enapo', shop, (-52, -6)), ('Hospoda Womická', pub, (18, -20)), ('Kostel sv. Jakuba', church, (-70, 16)), ('Obecní úřad', townhall, (-128, -10)), ('Hasičská zbrojnice', firestation, (6, 14)),
              ('Sokolovna', sokolovna, (58, -60)), ('Zastávka Omice', halt, (104, -2)), ('Občerstvení U přejezdu', kiosk, (-6, 12)),
              ]
 LK = 2.3
 lm_pts = []
-LM_D, LM_DK = [], .32   # zoomed-in landmarks: (name, x, y, scale); scale against the overview's
+LM_D, LM_DK = [], .32
+LM_SIZE = {'church': (35, 92), 'townhall': (28, 43), 'firestation': (27, 33), 'sokolovna': (32, 53), 'halt': (18, 26), 'kiosk': (17, 19), 'shop': (21, 29), 'pub': (28, 46)}   # half width, height, without labels   # zoomed-in landmarks: (name, x, y, scale); scale against the overview's
 LK_OF = {'Obchod Enapo': 1.9, 'Hospoda Womická': 1.9, 'Obecní úřad': 2.0}
 for name, fn, (dx, dy) in LANDMARKS:
     x, y = POI[name]; x += dx; y += dy; k = LK_OF.get(name, LK); svg_ = fn(x, y)
@@ -406,7 +403,7 @@ for name, fn, (dx, dy) in LANDMARKS:
     # zoomed-in layer: smaller, and on the real building, so the houses round it can stand where they are
     rx, ry = POI[name]; dk = k * LM_DK
     d = (ry, f'<g transform="translate({rx:.1f} {ry:.1f}) scale({dk:.2f}) translate({-x:.1f} {-y:.1f})">{svg_}</g>'); sprites.append(d); TAG[id(d)] = 'd'
-    LM_D.append((name, rx, ry, dk))
+    LM_D.append((name, rx, ry, dk, LM_SIZE[fn.__name__]))
 # kindergarten: building and its playground on the strip by the road (G7)
 KGX, KGY = 1686, 1668
 add(KGY, scaled(KGX, KGY, 1.9, kindergarten(KGX, KGY)))
@@ -857,8 +854,8 @@ def road_gap_fast(x, y):
 RAIL_PTS = [q for r_ in rail for (ax, ay), (bx, by) in zip(r_, r_[1:]) for q in [(ax + (bx - ax) * k / 4, ay + (by - ay) * k / 4) for k in range(4)]]
 STREAM_PTS = [q for s_ in streams for (ax, ay), (bx, by) in zip(s_, s_[1:]) for q in [(ax + (bx - ax) * k / 4, ay + (by - ay) * k / 4) for k in range(4)]]
 def near_pts(x, y, pts, r): return any(abs(px_ - x) < r and abs(py_ - y) < r and math.hypot(px_ - x, py_ - y) < r for px_, py_ in pts)
-LM_BOX = [(lx - 30, ly - 58, lx + 30, ly + 10) for lx, ly in lm_pts[len(LM_D):]]   # the kindergarten, drawn the same on both layers
-LM_BOX += [(lx - 26 * k, ly - 50 * k, lx + 26 * k, ly + 8 * k) for _, lx, ly, k in LM_D]
+LM_BOX = [(KGX - 20, KGY - 28, KGX + 20, KGY + 8), (KGX - 50, KGY + 10, KGX + 24, KGY + 64)]   # the kindergarten and its fenced playground, drawn the same on both layers
+LM_BOX += [(lx - hw * k, ly - ht * k, lx + hw * k, ly + 8 * k) for _, lx, ly, k, (hw, ht) in LM_D]
 LM_BOX.append((FBX - 68, FBY - 52, FBX + 68, FBY + 10))   # the station footbridge and its stairs
 def off_road_d(x, y, need):
     for _ in range(4):
@@ -896,10 +893,10 @@ def det_ok(x, y, w, style):
     return all(overlap(bx, o['box']) < .3 * min(barea(bx), barea(o['box'])) for o in DET)
 # a landmark that is a numbered building (the pub is no. 291, ...) stands for that house on the zoomed-in layer
 LM_HOUSE = set()
-for name, lx, ly, k in LM_D:
+for name, lx, ly, k, (hw, ht) in LM_D:
     d, bi = min((math.hypot(lx - x, ly - y), i) for i, (x, y) in enumerate(bcent))
     if d < 18 and bnums.get(bi):
-        LM_HOUSE.add(bi); w_, h_ = 52 * k, 50 * k
+        LM_HOUSE.add(bi); w_, h_ = 2 * hw * k, ht * k
         DET.append({'x': round(lx, 1), 'y': round(ly, 1), 'w': round(w_, 1), 'h': round(h_, 1), 'kind': 'landmark', 'nums': sorted(set(bnums[bi]), key=numkey),
                     'box': (lx - w_ / 2, ly - h_, lx + w_ / 2, ly + 8 * k), 'real': (round(bcent[bi][0]), round(bcent[bi][1]))})
 order = []
