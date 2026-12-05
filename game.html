@@ -194,7 +194,8 @@ function plate(n,red=true){const t=n?numText(n):'shed',w=Math.max(30,t.length*10
 function drawUI(){let h='';const near=S.mode==='near',last=S.taps[S.taps.length-1];
  S.taps.forEach(t=>{if((t.m==='near')!==near)return;const c=hcol(heat(t.d)),isLast=t===last&&!done();
   if(t.m==='far')h+=g(t.x,t.y,`${isLast?`<circle class="ring" r="4" fill="none" stroke="${c}" stroke-width="3"/>`:''}<circle r="${isLast?9:7}" fill="${c}" stroke="#1d3347" stroke-width="2.5"/>${isLast?`<text y="-16" text-anchor="middle" font-size="15" fill="#1d3347" stroke="#fff" stroke-width="4" paint-order="stroke">${fmt(t.d)}</text>`:''}`);
-  else if(t.h!==ti){const H=HS[t.h];h+=g(H.x,H.y-H.h,`${plate(H.n[0])}<circle cy="-30" r="5" fill="${c}" stroke="#1d3347" stroke-width="2"/>`,'opacity=".95"')}});
+  else if(t.h!==ti){const H=HS[t.h];const dt=fmt(t.d),dw=dt.length*8+22;
+   h+=g(H.x,H.y-H.h,`${plate(H.n[0])}<g transform="translate(0 -38)"><rect x="${-dw/2}" y="-10" width="${dw}" height="20" rx="10" fill="#fff" stroke="${c}" stroke-width="2.5"/><circle cx="${-dw/2+10}" r="4.5" fill="${c}"/><text x="5" y="5" text-anchor="middle" font-size="${isLast?14:13}" fill="#1d3347">${dt}</text></g>`,`opacity="${isLast?1:.9}"`)}});
  if(done()&&near){const t=`<g class="pop"><path d="M0 0c-6-10-17-16-17-28a17 17 0 0134 0c0 12-11 18-17 28z" fill="${S.found?'#ffd66b':'#fff'}" stroke="#1d3347" stroke-width="2.5"/><text y="-23" text-anchor="middle" font-size="${CFG.house.length>4?11:15}" fill="#d23b33">${esc(numText(CFG.house))}</text></g><circle class="ring" r="4" fill="none" stroke="#d23b33" stroke-width="4"/>`;
   h+=g(T.x,T.y-T.h-4,t)}
  ui.innerHTML=h}
