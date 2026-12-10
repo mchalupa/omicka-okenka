@@ -395,14 +395,16 @@ LANDMARKS = [('Obchod Enapo', shop, (-52, -6)), ('Hospoda Womická', pub, (18, -
 LK = 2.3
 lm_pts = []
 LM_D, LM_DK = [], .32
-LM_SIZE = {'church': (35, 92), 'townhall': (28, 43), 'firestation': (27, 33), 'sokolovna': (32, 53), 'halt': (18, 26), 'kiosk': (17, 19), 'shop': (21, 29), 'pub': (28, 46)}   # half width, height, without labels   # zoomed-in landmarks: (name, x, y, scale); scale against the overview's
+LM_SIZE = {'church': (30, 92), 'townhall': (28, 43), 'firestation': (27, 33), 'sokolovna': (32, 53), 'halt': (18, 26), 'kiosk': (17, 19), 'shop': (21, 29), 'pub': (28, 46)}   # half width, height, without labels   # zoomed-in landmarks: (name, x, y, scale); scale against the overview's
 LK_OF = {'Obchod Enapo': 1.9, 'Hospoda Womická': 1.9, 'Obecní úřad': 2.0}
+LM_DK_OF = {'Kostel sv. Jakuba': .36}   # zoomed-in scale where k * LM_DK would draw it far bigger than the real building (the church: about its 17 m footprint)
+LM_CX = {'church': 6.5}   # how far right of its base point the sprite's middle is (the church's tower is on the left, the nave on the right)
 for name, fn, (dx, dy) in LANDMARKS:
     x, y = POI[name]; x += dx; y += dy; k = LK_OF.get(name, LK); svg_ = fn(x, y)
     o = (y, str(scaled(x, y, k, svg_))); sprites.append(o); TAG[id(o)] = 'o'; lm_pts.append((x, y))
     # zoomed-in layer: smaller, and on the real building, so the houses round it can stand where they are
-    rx, ry = POI[name]; dk = k * LM_DK
-    d = (ry, f'<g transform="translate({rx:.1f} {ry:.1f}) scale({dk:.2f}) translate({-x:.1f} {-y:.1f})">{svg_}</g>'); sprites.append(d); TAG[id(d)] = 'd'
+    rx, ry = POI[name]; dk = LM_DK_OF.get(name, k * LM_DK); cx_ = LM_CX.get(fn.__name__, 0) * dk
+    d = (ry, f'<g transform="translate({rx - cx_:.1f} {ry:.1f}) scale({dk:.2f}) translate({-x:.1f} {-y:.1f})">{svg_}</g>'); sprites.append(d); TAG[id(d)] = 'd'
     LM_D.append((name, rx, ry, dk, LM_SIZE[fn.__name__]))
 # kindergarten: building and its playground on the strip by the road (G7)
 KGX, KGY = 1686, 1668
@@ -889,7 +891,7 @@ def det_ok(x, y, w, style):
     if near_pts(x, y, RAIL_PTS, 24) or near_pts(x, y, STREAM_PTS, 13) or any(pip(x, y, q) for q in ponds): return False
     if any(math.hypot(x - kx, y - ky) < (PL * .55 if k is PITCH_KO else kr * .7) + w * .3 for k in KEEP_OUT if k is not SOKOL_KO for kx, ky, kr in (k,)): return False
     bx = dbox(x, y, w, style)
-    if any(overlap(bx, lb) > 0 for lb in LM_BOX): return False
+    if any(overlap(bx, lb) > .15 * min(barea(bx), barea(lb)) for lb in LM_BOX): return False
     return all(overlap(bx, o['box']) < .3 * min(barea(bx), barea(o['box'])) for o in DET)
 # a landmark that is a numbered building (the pub is no. 291, ...) stands for that house on the zoomed-in layer
 LM_HOUSE = set()
