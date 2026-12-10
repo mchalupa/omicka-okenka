@@ -122,11 +122,11 @@ body.bottom .steps span{padding:4px 6px}</style>
 <div id="stage">
 <svg id="map" xmlns="http://www.w3.org/2000/svg" aria-label="Zimní obrázková mapa Omic">__MAP__<g id="ui"></g></svg>
 <div id="glint" aria-hidden="true"></div>
-<div class="zoom"><button id="zin" aria-label="Přiblížit">+</button><button id="zout" aria-label="Oddálit">−</button><button id="zfit" aria-label="Celá mapa">⤢</button><button id="devBtn" class="devbtn" aria-label="Vývojový režim" hidden>⚙</button></div>
+<div class="zoom"><button id="zin" aria-label="Přiblížit">+</button><button id="zout" aria-label="Oddálit">−</button><button id="zfit" aria-label="Celá mapa">⤢</button><button id="zAgain" aria-label="Hrát znovu" title="Hrát znovu">↻</button><button id="devBtn" class="devbtn" aria-label="Vývojový režim" hidden>⚙</button></div>
 <div class="toast" id="toast" role="status"></div>
 <div class="intro" id="intro" hidden><div class="bubble" role="dialog" aria-labelledby="iTitle"><strong id="iTitle"></strong><p id="iClue" class="clue"></p><p id="iHint"></p><button id="iGo" type="button">Hledat</button></div></div>
 </div>
-<div class="dev" id="dev" role="dialog" aria-label="Vývojový režim" hidden><div class="dhead"><b>Vývojový režim</b><button id="dClose" type="button" aria-label="Zavřít">×</button></div><form id="dForm"><label for="dHouse">Dům</label><input id="dHouse" list="dList" autocomplete="off" inputmode="text"><datalist id="dList"></datalist><button>Hrát</button></form><div class="dacts"><button id="dRand" type="button">Náhodný</button><button id="dShow" type="button">Ukázat</button><button id="dReset" type="button">Znovu</button></div><p>Postup se tu ukládá zvlášť, denní hru neovlivní.</p></div>
+<div class="dev" id="dev" role="dialog" aria-label="Vývojový režim" hidden><div class="dhead"><b>Vývojový režim</b><button id="dClose" type="button" aria-label="Zavřít">×</button></div><form id="dForm"><label for="dHouse">Dům</label><input id="dHouse" list="dList" autocomplete="off" inputmode="text"><datalist id="dList"></datalist><button>Hrát</button></form><div class="dacts"><button id="dRand" type="button">Náhodný</button><button id="dShow" type="button">Ukázat</button></div><p>Postup se tu ukládá zvlášť, denní hru neovlivní.</p></div>
 <aside>
 <div><h1>Omická okénka</h1><p class="sub" id="sub"></p></div>
 <div class="target" id="target"></div>
@@ -288,6 +288,8 @@ function layout(){const b=document.body,w=innerWidth,h=innerHeight,was=b.classLi
  const below=Math.min(w/VW,(h-ah)/VH),beside=w>=600?Math.min((w-300)/VW,h/VH):0;b.classList.toggle('bottom',below>beside*1.02||(was&&below>=beside*.98))}
 addEventListener('resize',layout);layout();
 new ResizeObserver(resize).observe(stage);resize();start();
+// play again: forget this game's progress and start over
+$('zAgain').onclick=()=>{try{localStorage.removeItem(KEY)}catch(_){};load();$('dev').hidden=true;start()};
 // ---------- devel panel ----------
 if(CFG.dev){const d=$('dev'),db=$('devBtn');db.hidden=false;db.onclick=()=>{d.hidden=!d.hidden};$('dClose').onclick=()=>{d.hidden=true};const inp=$('dHouse'),nums=[...ALL].sort((a,b)=>isEv(a)-isEv(b)||parseInt(numText(a))-parseInt(numText(b)));
  $('dList').innerHTML=nums.map(n=>`<option value="${esc(n)}">`).join('');inp.value=CFG.house;
@@ -295,7 +297,6 @@ if(CFG.dev){const d=$('dev'),db=$('devBtn');db.hidden=false;db.onclick=()=>{d.hi
   try{localStorage.setItem('omice-dev-house',n)}catch(_){};aim(n);load();inp.value=n;d.hidden=true;start()};
  $('dForm').onsubmit=e=>{e.preventDefault();go(inp.value)};
  $('dRand').onclick=()=>go(CFG.pool[Math.floor(Math.random()*CFG.pool.length)]);
- $('dReset').onclick=()=>{try{localStorage.removeItem(KEY)}catch(_){};load();d.hidden=true;start()};
  $('dShow').onclick=()=>{d.hidden=true;closeIntro();fly(TX,TY,lims()[1]);toast(`Č. ${numText(CFG.house)} je tady`);const r=document.createElementNS(NS,'circle');
   r.setAttribute('cx',TX);r.setAttribute('cy',TY);r.setAttribute('r',Math.max(T.w,T.h)*.8);r.setAttribute('class','devring');ui.appendChild(r);setTimeout(()=>r.remove(),2500)}}
 }
