@@ -19,7 +19,7 @@ jobs:
       - name: Build
         run: |
           mkdir site
-          python3 tools/build_game.py --dev --house 288 --date "$(TZ=Europe/Prague date +%F)" -o site/index.html
+          python3 tools/build_game.py --dev --house 43 --date "$(TZ=Europe/Prague date +%F)" -o site/index.html
           touch site/.nojekyll
       - name: Publish on gh-pages
         run: |
