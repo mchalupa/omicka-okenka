@@ -6,7 +6,7 @@ Usage: python3 tools/build_game.py [--house 334] [--date 2026-12-05] [-o play.ht
   --okenko  the number of the okénko: 'Najdi okénko č. 6' (default 6)
   --clue    the day's clue under it, at the start and in the panel (default 'Dnes bez nápovědy');
             the house number itself is shown only once the game ends
-  --dev     devel mode: a panel in the page to switch the house, restart, and show where it is;
+  --dev     devel mode: a panel in the page to switch the house and show where it is;
             ?house=334 or #house=334 in the URL also sets it
   --list    print the house numbers that can be targets and exit
 Needs art/omice-game-map.svg and art/houses.json from tools/draw_winter.py.

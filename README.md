@@ -14,4 +14,4 @@ A hot-and-cold guessing game on a cartoon map of the village of Omice (Brno-venk
 
 Play: tap where you think the okénko (its house) is. The tap says how warm you are; within 110 m the map zooms in and shows every house. Tap houses until you hit the right one; wrong ones show their number.
 
-Deployment: `.github/workflows/pages.yml` builds the page (now in devel mode, `--dev`) on every push to `master` and each night after midnight Prague time, and puts it on the `gh-pages` branch, which GitHub Pages serves.
+Deployment: `.github/workflows/pages.yml` builds the page on every push to `master` and each night after midnight Prague time, and puts it on the `gh-pages` branch, which GitHub Pages serves.
